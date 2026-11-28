@@ -91,7 +91,7 @@ if (errors) process.exit(1);
 const sorted = [...groups.values()].map(g => (g.refs.sort(byRef), g)).sort((a, b) => byRef(a.refs[0], b.refs[0]));
 for (const g of sorted) {
   if (g.t.Fit === 'smt' && !g.t.MPN) warn.push(`${g.refs.join(',')} (${g.p.Value}): no MPN`);
-  if (g.t.Fit === 'smt' && !g.t.LCSC) warn.push(`${g.refs.join(',')} (${g.p.Value}): no LCSC number (JLCPCB only)`);
+  if (g.t.Fit === 'smt' && !g.t.LCSC) warn.push(`${g.refs.join(',')} (${g.p.Value}): no LCSC number, so not in the JLCPCB files: solder by hand if the board goes to JLCPCB`);
 }
 const pkg = g => g.p.Footprint.replace(/^.*:/, '');
 
@@ -101,11 +101,26 @@ writeCsv(path.join(dir, 'bom.csv'), ['Refs', 'Value', 'Footprint', 'Manufacturer
 
 // assembly BOMs: assembled parts only
 const smt = sorted.filter(g => g.t.Fit === 'smt');
+// One line per ordered part: lines that name the same part (e.g. two values
+// for the same capacitor) are merged, or the house flags them as duplicates.
+function merge(list, key) {
+  const m = new Map();
+  for (const g of list) {
+    const k = key(g) || g.refs[0];
+    if (!m.has(k)) m.set(k, {p: g.p, t: g.t, refs: []});
+    m.get(k).refs.push(...g.refs);
+  }
+  return [...m.values()].map(x => (x.refs.sort(byRef), x));
+}
+const pcbway = merge(smt, g => g.t.MPN && g.t.Manufacturer + '|' + g.t.MPN);
 writeCsv(path.join(fab, 'backpack-bom-pcbway.csv'),
   ['Item #', 'Designator', 'Qty', 'Manufacturer', 'Mfg Part #', 'Description / Value', 'Package/Footprint', 'Type', 'Your Instructions / Notes'],
-  smt.map((g, i) => [i + 1, g.refs.join(','), g.refs.length, g.t.Manufacturer, g.t.MPN, g.t.Description || g.p.Value, pkg(g), 'SMD', g.t.Note]));
+  pcbway.map((g, i) => [i + 1, g.refs.join(','), g.refs.length, g.t.Manufacturer, g.t.MPN, g.t.Description || g.p.Value, pkg(g), 'SMD', g.t.Note]));
+// JLCPCB: parts without an LCSC number are left out of its BOM and CPL (solder them yourself).
+const jlc = merge(smt.filter(g => g.t.LCSC), g => g.t.LCSC);
+const jlcHand = smt.filter(g => !g.t.LCSC).flatMap(g => g.refs);
 writeCsv(path.join(fab, 'backpack-bom-jlc.csv'), ['Comment', 'Designator', 'Footprint', 'LCSC Part #'],
-  smt.map(g => [g.p.Value, g.refs.join(','), pkg(g), g.t.LCSC]));
+  jlc.map(g => [g.t.MPN || g.p.Value, g.refs.join(','), pkg(g), g.t.LCSC]));
 
 // --- placement
 run(['pcb', 'export', 'pos', '--format', 'csv', '--units', 'mm', '--side', 'both', '-o', path.join(tmp, 'pos.csv'), pcb]);
@@ -114,8 +129,10 @@ const pos = readCsv(path.join(tmp, 'pos.csv')).filter(r => smtRefs.has(r.Ref)).s
 for (const r of smtRefs) if (!pos.find(p => p.Ref === r)) { console.error(`${r} is not on the PCB`); errors++; }
 if (errors) process.exit(1);
 const num = v => (+v).toFixed(4).replace(/\.?0+$/, '');
-writeCsv(path.join(fab, 'backpack-cpl.csv'), ['Designator', 'Mid X', 'Mid Y', 'Layer', 'Rotation'],
-  pos.map(r => [r.Ref, num(r.PosX), num(r.PosY), r.Side === 'bottom' ? 'Bottom' : 'Top', num(((+r.Rot % 360) + 360) % 360)]));
+const cpl = rows => rows.map(r => [r.Ref, num(r.PosX), num(r.PosY), r.Side === 'bottom' ? 'Bottom' : 'Top', num(((+r.Rot % 360) + 360) % 360)]);
+const cplHead = ['Designator', 'Mid X', 'Mid Y', 'Layer', 'Rotation'];
+writeCsv(path.join(fab, 'backpack-cpl.csv'), cplHead, cpl(pos));
+writeCsv(path.join(fab, 'backpack-cpl-jlc.csv'), cplHead, cpl(pos.filter(r => !jlcHand.includes(r.Ref))));
 
 // --- Gerbers and drill files
 const g = path.join(tmp, 'gerbers');
