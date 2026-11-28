@@ -28,6 +28,7 @@ Every action goes through `app/controller`, the same action layer used by the fr
 | Edit recipe | Edits the active recipe; each change is validated and saved at once. Name, a *Mash* switch (off = extract, boil only), then the mash as a timeline: **Mash in** (fixed) → *add malt* → **rests** (any number: name, temperature, rest time, pump mode, move up/down, delete; "+ Add rest") → **Mash out** (fixed; the last rest's temperature with 0 min = no heating) → *remove malt*. Mash in and mash out cannot be deleted or moved. Then the boil time and additions (name, time before the end of the boil, amount, unit, delete). |
 | Sensors | Every sensor found or configured, with a live reading. Role (kettle, RIMS, heatsink, aux), calibration offset, name, and forget. Rescan the bus. |
 | Settings | Sections: Heater, Pump, Process, Fan, Safety, Autotune, Outputs (role, number and inverted for OUT1–4 and PWR1–2), Display (°F, brightness, reset to defaults) and Simulator. Fields are a table of setting paths, so they get the same validation as the console's `set`. |
+| Wi‑Fi | Tools > *Wi‑Fi and web UI*, or tap the Wi‑Fi icon in the top bar. The connection state with a QR code: join the setup access point, or open the web UI once connected. **Scan networks** lists the networks found as wide buttons (name, signal as *strong / good / weak*, *secured* or *open*); tap one to enter its password and connect. The current network is marked *connected*. Forget drops the home network and opens the setup access point. |
 | Tools | Fake heating on/off and its temperature. Output and button test (idle only; leaving it switches every test output off). Prime the pump. PID autotune. Version, storage, memory and uptime. |
 
 ## Brew screen
@@ -40,17 +41,20 @@ Every action goes through `app/controller`, the same action layer used by the fr
 │ ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬ progress          │ │ Next: Mash out  │
 └─────────────────────────────────────┘ └─────────────────┘
  Mash in › +malt › [Saccharification] › Mash out › -malt › Boil › Cool
-[ chart: temperature and setpoint, last 20 minutes ]
+[ ▲ 1.2°/min    68.0°C in ~8 min                    Chart › ]
+                               ● ○
 [ ⏸ ] [ Pump ] [ +5 min ] [ Skip (hold) ] [ Stop (hold) ]
 ```
 
+- The brew screen has **two pages**: the brew page above and a **chart page**. Swipe left, or tap the rate line, to open the chart; swipe right or tap *‹ Brew* to come back. Two dots under the rate line show which page is open. Dragging the step strip scrolls the strip, not the page.
+- The **rate line** shows how fast the temperature moves (least-squares fit over the last 3 minutes) and, when it moves towards the setpoint, when it gets there: *▲ 1.2°/min  68.0°C in ~8 min*, *▼ 2.1°/min*, or *Steady, on target* / *Steady, 0.5° below target*.
 - The temperature turns green once the step temperature is reached.
 - The buttons depend on the mode:
-  - Automatic: Pause/Resume, Pump (override until the next step), **+5 min** (lengthens the current rest or boil, e.g. for a slow conversion), Skip, Stop. A **step strip** above the chart shows the whole brew (mash in, add malt, rests, mash out, remove malt, boil, cool) with the current step highlighted and finished ones dimmed.
+  - Automatic: Pause/Resume, Pump (override until the next step), **+5 min** (lengthens the current rest or boil, e.g. for a slow conversion), Skip, Stop. A **step strip** above the rate line shows the whole brew (mash in, add malt, rests, mash out, remove malt, boil, cool) with the current step highlighted and finished ones dimmed.
   - Manual: Heat on/off, Pump, Timer, Stop.
   - Autotune: Pump, Stop.
 - **Skip and Stop need a long press (0.8 s).** A short tap only shows a hint.
-- **Prompts** open as a large panel over the chart and buttons:
+- **Prompts** open as a large panel over the lower part of either page; on the chart page the view returns to the brew page:
   - water added
   - add malt
   - iodine test
@@ -65,6 +69,25 @@ Every action goes through `app/controller`, the same action layer used by the fr
   - Temperature reached and faults show a short toast.
   - Shortly before the boil a toast warns of a boil-over (`process.boilWarnC`).
 - **A kettle that boils below the boil setting** (altitude, sensor offset): when the temperature has stopped rising for 4 minutes in the boil phase, a question offers to start the boil timer. Tapping the timer while a mash step or the boil is still heating offers *Start the timer now* as well.
+
+### Chart page
+
+```
+[‹ Brew]  65.8°C              [20m] [1h] [All]
+          → 66.0°C   42:10
+ 70 ┤                 ____________  setpoint (grey)
+ 60 ┤        ______---              temperature (orange)
+ 50 ┤   __--
+    └──┬──────┬──────┬──────┬──────┬
+      -20    -15    -10    -5    now   (minutes)
+Heat ▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮  ▮   ▮  ▮
+Pump ▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮
+                               ○ ●
+```
+
+- Data: the controller's history (`src/app/history`, one sample every 10 s, 6 h deep), the same as the web chart. *20m*, *1h* and *All* (everything, up to 6 h) choose the window; long windows are averaged down to about 2 px per point.
+- The y axis spans at least 10 °C (18 °F), in whole 5° steps; units follow Settings > Display.
+- *Heat* shows the heater power of each point (the highest in it), *Pump* when the pump ran.
 
 ## Sound
 

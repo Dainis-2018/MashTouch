@@ -21,7 +21,6 @@ namespace {
 
 constexpr int kTopBarH = 40;
 constexpr uint32_t kRefreshMs = 250;
-constexpr uint32_t kSampleMs = 5000;
 
 lv_obj_t* titleLabel;
 lv_obj_t* statusLabel;
@@ -38,10 +37,6 @@ Screen pending = Screen::Home;
 bool goQueued = false;
 controller::Mode lastMode = controller::Mode::Idle;
 
-int16_t temps[kHistory];
-int16_t setpoints[kHistory];
-uint32_t samples = 0;
-uint32_t lastSample = 0;
 
 void build(Screen s) {
   kit::closePopups();
@@ -76,12 +71,6 @@ void updateScreen() {
   }
 }
 
-void sample(const controller::Status& st) {
-  int i = samples % kHistory;
-  temps[i] = st.tempOk ? (int16_t)(toDisplay(st.tempC) * 10) : INT16_MIN;
-  setpoints[i] = st.mode != controller::Mode::Idle ? (int16_t)(toDisplay(st.setpointC) * 10) : INT16_MIN;
-  samples++;
-}
 
 void updateTopBar(const controller::Status& st) {
   lv_label_set_text(faultIcon, st.faults ? LV_SYMBOL_WARNING : "");
@@ -109,11 +98,6 @@ void tick(lv_timer_t*) {
     if (lastMode == controller::Mode::Idle) go(Screen::Brew);
     else if (st.mode == controller::Mode::Idle && cur == Screen::Brew) go(Screen::Home);
     lastMode = st.mode;
-  }
-  uint32_t now = millis();
-  if (samples == 0 || now - lastSample >= kSampleMs) {
-    lastSample = now;
-    sample(st);
   }
   updateTopBar(st);
   if (!goQueued) updateScreen();
@@ -158,7 +142,6 @@ void onEvent(const events::Event& e) {
 }  // namespace
 
 void begin() {
-  for (int i = 0; i < kHistory; i++) temps[i] = setpoints[i] = INT16_MIN;
   display::setBrightness(settings::current().brightness);
 
   lv_indev_t* indev = lv_indev_get_next(nullptr);
@@ -231,19 +214,5 @@ void fmtTime(char* buf, size_t n, uint32_t ms) {
   if (s >= 3600) snprintf(buf, n, "%u:%02u:%02u", (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60));
   else snprintf(buf, n, "%02u:%02u", (unsigned)(s / 60), (unsigned)(s % 60));
 }
-
-namespace {
-// i = kHistory - 1 is the newest sample; older ones to the left.
-int16_t historyAt(const int16_t* buf, int i) {
-  uint32_t age = (uint32_t)(kHistory - 1 - i);
-  if (i < 0 || i >= kHistory || age >= samples) return INT16_MIN;
-  return buf[(samples - 1 - age) % kHistory];
-}
-}  // namespace
-
-int16_t historyTemp(int i) { return historyAt(temps, i); }
-int16_t historySetpoint(int i) { return historyAt(setpoints, i); }
-
-uint32_t historySamples() { return samples; }
 
 }  // namespace ui

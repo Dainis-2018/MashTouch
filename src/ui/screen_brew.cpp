@@ -3,15 +3,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Brew dashboard for automatic, manual and autotune mode: temperature,
-// setpoint, timer, heater/pump/fan state, chart, actions and prompts.
-// Skip and Stop need a long press (hold to confirm).
+// setpoint, timer, heater/pump/fan state, a small trend, actions and
+// prompts. Skip and Stop need a long press (hold to confirm).
+//
+// Two pages in a tileview: the brew page and the chart page (brew_chart).
+// Swipe, or tap the small trend, to change; dots show which page is open.
+// Prompts are drawn over both pages and bring the brew page back.
 
+#include <math.h>
 #include <stdio.h>
 
 #include <string>
 #include <vector>
 
 #include "app/controller.h"
+#include "brew_chart.h"
 #include "core/settings.h"
 #include "kit.h"
 #include "screens.h"
@@ -34,10 +40,10 @@ lv_obj_t* heaterLabel;
 lv_obj_t* pumpLabel;
 lv_obj_t* fanLabel;
 lv_obj_t* infoLabel;
-lv_obj_t* chart;
-lv_chart_series_t* tempSeries;
-lv_chart_series_t* spSeries;
-uint32_t chartSamples;
+lv_obj_t* rootObj;
+lv_obj_t* pages;     // tileview
+lv_obj_t* chartPage;
+lv_obj_t* rateLabel;  // heating rate and time to the setpoint
 lv_obj_t* pauseBtn;   // auto
 lv_obj_t* heatBtn;    // manual
 lv_obj_t* pumpBtn;
@@ -55,6 +61,9 @@ struct Chip {
 };
 std::vector<Chip> chips;
 int shownChip;
+
+bool chartShown() { return lv_tileview_get_tile_active(pages) == chartPage; }
+void showPage(int i) { lv_tileview_set_tile_by_index(pages, (uint32_t)i, 0, LV_ANIM_ON); }
 
 lv_obj_t* actionButton(lv_obj_t* row, const char* text, kit::Fn fn) {
   lv_obj_t* b = kit::button(row, text, fn);
@@ -252,6 +261,7 @@ void updateOverlay(lv_obj_t* root, const controller::Status& st) {
     PromptText t = promptText(st.prompt);
     showOverlay(root, t.text, t.yes, t.no, false);
   }
+  if (overlay && chartShown()) showPage(0);  // answer it with the brew page in view
 }
 
 // ---- Text helpers -------------------------------------------------------------
@@ -308,30 +318,50 @@ void infoText(char* buf, size_t n, const controller::Status& st) {
   }
 }
 
-void updateChart() {
-  if (ui::historySamples() == chartSamples) return;
-  chartSamples = ui::historySamples();
-  int32_t lo = INT32_MAX, hi = INT32_MIN;
-  int32_t* tp = lv_chart_get_y_array(chart, tempSeries);
-  int32_t* sp = lv_chart_get_y_array(chart, spSeries);
-  for (int i = 0; i < kHistory; i++) {
-    int16_t t = historyTemp(i);
-    int16_t s = historySetpoint(i);
-    tp[i] = t == INT16_MIN ? LV_CHART_POINT_NONE : t;
-    sp[i] = s == INT16_MIN ? LV_CHART_POINT_NONE : s;
-    if (t != INT16_MIN) {
-      if (t < lo) lo = t;
-      if (t > hi) hi = t;
-    }
-    if (s != INT16_MIN) {
-      if (s < lo) lo = s;
-      if (s > hi) hi = s;
-    }
+// "▲ 1.2°/min   68.0°C in ~8 min", "▼ 2.1°/min", "steady, on target"...
+void rateText(char* buf, size_t n, const controller::Status& st) {
+  float r;
+  if (!st.tempOk) {
+    snprintf(buf, n, "No temperature reading");
+    return;
   }
-  if (lo > hi) lo = 0, hi = 1000;
-  lv_chart_set_range(chart, LV_CHART_AXIS_PRIMARY_Y, lo - 10, hi + 10);
-  lv_chart_refresh(chart);
+  if (!brew_chart::rate(r)) {
+    snprintf(buf, n, "Measuring the rate...");
+    return;
+  }
+  const bool hasSp = st.mode == Mode::Auto || st.mode == Mode::Manual;
+  const float diff = st.setpointC - st.tempC;
+  if (fabsf(r) < 0.1f) {
+    if (!hasSp) snprintf(buf, n, "Steady");
+    else if (fabsf(diff) < 0.3f) snprintf(buf, n, "Steady, on target");
+    else snprintf(buf, n, "Steady, %.1f\xC2\xB0 %s target", deltaToDisplay(fabsf(diff)), diff > 0 ? "below" : "above");
+    return;
+  }
+  int len = snprintf(buf, n, "%s %.1f\xC2\xB0/min", r > 0 ? LV_SYMBOL_UP : LV_SYMBOL_DOWN, deltaToDisplay(fabsf(r)));
+  bool towards = hasSp && ((diff > 0.3f && r > 0) || (diff < -0.3f && r < 0));
+  if (!towards || len < 0 || (size_t)len >= n) return;
+  int min = (int)lroundf(diff / r);
+  char sp[16], eta[16];
+  fmtTemp(sp, sizeof(sp), st.setpointC);
+  if (min < 1) snprintf(eta, sizeof(eta), "< 1 min");
+  else if (min < 90) snprintf(eta, sizeof(eta), "~%d min", min);
+  else if (min < 600) snprintf(eta, sizeof(eta), "~%d h %02d", min / 60, min % 60);
+  else snprintf(eta, sizeof(eta), "> 10 h");
+  snprintf(buf + len, n - len, "    %s in %s", sp, eta);
 }
+
+// Two dots, the active page bright; centred at y on a page.
+void pageDots(lv_obj_t* page, int active, int y) {
+  for (int i = 0; i < 2; i++) {
+    lv_obj_t* d = kit::box(page);
+    lv_obj_set_size(d, 6, 6);
+    lv_obj_set_style_radius(d, 3, 0);
+    lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(d, i == active ? lv_color_white() : kit::dim(), 0);
+    lv_obj_align(d, LV_ALIGN_TOP_MID, i == 0 ? -6 : 6, y);
+  }
+}
+
 
 }  // namespace
 
@@ -340,18 +370,35 @@ void create(lv_obj_t* root) {
   builtFor = st.mode;
   overlay = nullptr;
   shownPrompt = -1;
-  chartSamples = 0;
   pauseBtn = heatBtn = pumpBtn = nullptr;
   chips.clear();
   shownChip = -2;
-  // Layout (268 px): cards 138, strip 28 (automatic mode only), chart, actions 50.
+
+  // ---- Pages: brew (0) and chart (1)
+  rootObj = root;
+  pages = lv_tileview_create(root);
+  lv_obj_set_size(pages, LV_PCT(100), LV_PCT(100));
+  lv_obj_set_style_bg_opa(pages, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_pad_all(pages, 0, 0);
+  lv_obj_set_scrollbar_mode(pages, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_t* page = lv_tileview_add_tile(pages, 0, 0, LV_DIR_RIGHT);
+  chartPage = lv_tileview_add_tile(pages, 1, 0, LV_DIR_LEFT);
+  for (lv_obj_t* p : {page, chartPage}) {
+    lv_obj_set_style_bg_opa(p, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_pad_all(p, 0, 0);
+    lv_obj_set_scrollbar_mode(p, LV_SCROLLBAR_MODE_OFF);
+  }
+  brew_chart::create(chartPage, []() { showPage(0); });
+  pageDots(chartPage, 1, 258);
+
+  // Layout (268 px): cards 138, step strip 28 (automatic mode only), rate line, actions 50.
   const int cardH = 138;
   const bool strip = st.mode == Mode::Auto;
-  const int chartY = cardH + kit::kPad + (strip ? 28 + 4 : 0);
-  const int chartH = 268 - 50 - kit::kPad - chartY;
+  const int rateY = cardH + kit::kPad + (strip ? 28 + 4 : 0);
+  const int rateH = 268 - 50 - kit::kPad - rateY;
 
   // ---- Main card: step, temperature, setpoint, timer
-  lv_obj_t* main = kit::card(root);
+  lv_obj_t* main = kit::card(page);
   lv_obj_set_size(main, 292, cardH);
   lv_obj_set_pos(main, 0, 0);
   kit::onClick(main, editSetpoint);
@@ -380,7 +427,7 @@ void create(lv_obj_t* root) {
   lv_bar_set_range(bar, 0, 1000);
 
   // ---- Status card: heater, pump, fan, info
-  lv_obj_t* side = kit::card(root);
+  lv_obj_t* side = kit::card(page);
   lv_obj_set_size(side, 468 - 292 - kit::kPad, cardH);
   lv_obj_set_pos(side, 292 + kit::kPad, 0);
   lv_obj_set_flex_flow(side, LV_FLEX_FLOW_COLUMN);
@@ -396,7 +443,7 @@ void create(lv_obj_t* root) {
 
   // ---- Step strip
   if (strip) {
-    lv_obj_t* s = kit::box(root);
+    lv_obj_t* s = kit::box(page);
     lv_obj_set_size(s, LV_PCT(100), 28);
     lv_obj_set_pos(s, 0, cardH + kit::kPad);
     lv_obj_set_flex_flow(s, LV_FLEX_FLOW_ROW);
@@ -404,27 +451,30 @@ void create(lv_obj_t* root) {
     lv_obj_set_style_pad_column(s, 4, 0);
     lv_obj_add_flag(s, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(s, LV_DIR_HOR);
+    lv_obj_remove_flag(s, LV_OBJ_FLAG_SCROLL_CHAIN_HOR);  // dragging the strip never flips the page
     lv_obj_set_scrollbar_mode(s, LV_SCROLLBAR_MODE_OFF);
     buildStrip(s);
   }
 
-  // ---- Chart
-  chart = lv_chart_create(root);
-  lv_obj_set_size(chart, LV_PCT(100), chartH);
-  lv_obj_set_pos(chart, 0, chartY);
-  lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
-  lv_chart_set_point_count(chart, kHistory);
-  lv_chart_set_div_line_count(chart, 3, 0);
-  lv_obj_set_style_size(chart, 0, 0, LV_PART_INDICATOR);  // no point markers
-  lv_obj_set_style_line_width(chart, 2, LV_PART_ITEMS);
-  lv_obj_set_style_pad_all(chart, 2, 0);
-  lv_obj_set_style_bg_color(chart, kit::panel(), 0);
-  lv_obj_set_style_border_width(chart, 0, 0);
-  spSeries = lv_chart_add_series(chart, kit::dim(), LV_CHART_AXIS_PRIMARY_Y);
-  tempSeries = lv_chart_add_series(chart, kit::heat(), LV_CHART_AXIS_PRIMARY_Y);
+  // ---- Rate line; a tap opens the chart page
+  lv_obj_t* rateBox = kit::box(page);
+  lv_obj_set_size(rateBox, LV_PCT(100), rateH);
+  lv_obj_set_pos(rateBox, 0, rateY);
+  lv_obj_set_style_bg_opa(rateBox, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(rateBox, kit::panel(), 0);
+  lv_obj_set_style_radius(rateBox, 6, 0);
+  lv_obj_set_style_pad_hor(rateBox, 8, 0);
+  lv_obj_add_flag(rateBox, LV_OBJ_FLAG_CLICKABLE);
+  kit::onClick(rateBox, []() { showPage(1); });
+  rateLabel = kit::label(rateBox, "", kit::kNormal);
+  lv_obj_align(rateLabel, LV_ALIGN_LEFT_MID, 0, 0);
+  lv_obj_t* more = kit::label(rateBox, "Chart " LV_SYMBOL_RIGHT, kit::kSmall);
+  lv_obj_set_style_text_color(more, kit::dim(), 0);
+  lv_obj_align(more, LV_ALIGN_RIGHT_MID, 0, 0);
+  pageDots(page, 0, rateY + rateH);
 
   // ---- Actions
-  lv_obj_t* actions = kit::row(root);
+  lv_obj_t* actions = kit::row(page);
   lv_obj_set_align(actions, LV_ALIGN_BOTTOM_MID);
   switch (st.mode) {
     case Mode::Auto:
@@ -457,7 +507,7 @@ void create(lv_obj_t* root) {
 
 void update() {
   const controller::Status& st = controller::status();
-  lv_obj_t* root = lv_obj_get_parent(chart);
+  lv_obj_t* root = rootObj;
   if (st.mode != builtFor) {
     if (st.mode != Mode::Idle) go(Screen::Brew);  // rebuild for the new mode
     return;
@@ -531,7 +581,9 @@ void update() {
   }
   if (pumpBtn) kit::setColor(pumpBtn, st.pumpOn ? lv_palette_darken(LV_PALETTE_CYAN, 2) : kit::accent());
 
-  updateChart();
+  rateText(buf, sizeof(buf), st);
+  lv_label_set_text(rateLabel, buf);
+  if (chartShown()) brew_chart::update();
   updateStrip(st);
   updateOverlay(root, st);
 }

@@ -29,12 +29,4 @@ float deltaFromDisplay(float d);
 void fmtTemp(char* buf, size_t n, float c, int decimals = 1);
 void fmtTime(char* buf, size_t n, uint32_t ms);
 
-// ---- Temperature history for charts (one sample every 5 s) --------------
-constexpr int kHistory = 240;  // 20 minutes
-// i = kHistory - 1 is the newest sample; tenths of a display degree,
-// INT16_MIN where there is no data.
-int16_t historyTemp(int i);
-int16_t historySetpoint(int i);  // INT16_MIN when no setpoint
-uint32_t historySamples();       // total taken; changes when a sample is added
-
 }  // namespace ui
