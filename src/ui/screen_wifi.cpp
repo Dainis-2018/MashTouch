@@ -27,27 +27,80 @@ std::string shownQr;
 std::string shownStatus;
 bool waitingScan = false;
 
+// Signal strength in words, with a colour.
+const char* signalText(int rssi, lv_color_t& c) {
+  if (rssi >= -60) {
+    c = kit::good();
+    return "strong";
+  }
+  if (rssi >= -70) {
+    c = kit::good();
+    return "good";
+  }
+  if (rssi >= -80) {
+    c = kit::warn();
+    return "weak";
+  }
+  c = kit::bad();
+  return "very weak";
+}
+
+// One network: a full-width button "name ... signal, secured >". A tap
+// asks for the password (secured) or connects at once (open).
+void networkButton(const wifi::Network& n, bool current) {
+  lv_obj_t* b = lv_button_create(netList);
+  lv_obj_set_size(b, LV_PCT(100), kit::kRowH);
+  lv_obj_set_style_bg_color(b, current ? kit::accent() : kit::panel(), 0);
+  lv_obj_set_style_pad_hor(b, 12, 0);
+  lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(b, 10, 0);
+
+  lv_obj_t* name = kit::label(b, n.ssid.c_str(), kit::kNormal);
+  lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+  lv_obj_set_flex_grow(name, 1);
+
+  lv_color_t c;
+  const char* sig = signalText(n.rssi, c);
+  lv_obj_t* s = kit::label(b, (std::string(LV_SYMBOL_WIFI " ") + sig).c_str(), kit::kSmall);
+  lv_obj_set_style_text_color(s, c, 0);
+  lv_obj_t* kind = kit::label(b, current ? LV_SYMBOL_OK " connected" : n.open ? "open" : "secured", kit::kSmall);
+  lv_obj_set_style_text_color(kind, current ? lv_color_white() : kit::dim(), 0);
+  if (!current) kit::label(b, LV_SYMBOL_RIGHT, kit::kNormal);
+
+  std::string ssid = n.ssid;
+  bool open = n.open;
+  kit::onClick(b, [ssid, open, current]() {
+    if (current) {
+      kit::toast("Already connected to this network");
+      return;
+    }
+    if (open) {
+      wifi::connect(ssid, "");
+      kit::toast(("Connecting to " + ssid + "...").c_str());
+      return;
+    }
+    kit::editText(("Wi-Fi password for " + ssid).c_str(), "", [ssid](const std::string& pw) {
+      wifi::connect(ssid, pw);
+      kit::toast(("Connecting to " + ssid + "...").c_str());
+    });
+  });
+}
+
 void showNetworks() {
   lv_obj_clean(netList);
   std::vector<wifi::Network> nets = wifi::scanResults();
-  if (nets.empty()) kit::label(netList, "No networks found.", kit::kSmall);
-  for (const auto& n : nets) {
-    char val[24];
-    snprintf(val, sizeof(val), "%d dBm%s", n.rssi, n.open ? " open" : "");
-    std::string ssid = n.ssid;
-    bool open = n.open;
-    kit::rowValue(netList, n.ssid.c_str(), val, [ssid, open]() {
-      if (open) {
-        wifi::connect(ssid, "");
-        kit::toast("Connecting...");
-        return;
-      }
-      kit::editText(("Password for " + ssid).c_str(), "", [ssid](const std::string& pw) {
-        wifi::connect(ssid, pw);
-        kit::toast("Connecting...");
-      });
-    });
+  if (nets.empty()) {
+    kit::label(netList, "No networks found. Try Scan again.", kit::kSmall);
+    return;
   }
+  lv_obj_t* hint = kit::label(netList, "Tap a network to connect:", kit::kSmall);
+  lv_obj_set_style_text_color(hint, kit::dim(), 0);
+  wifi::Status w = wifi::status();
+  for (const auto& n : nets) networkButton(n, w.connected && n.ssid == w.ssid);
+  // The list starts below the QR card: scroll it into view.
+  lv_obj_update_layout(netList);
+  lv_obj_scroll_to_y(lv_obj_get_parent(netList), lv_obj_get_y(netList), LV_ANIM_ON);
 }
 
 }  // namespace

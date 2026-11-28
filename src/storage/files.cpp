@@ -5,10 +5,18 @@
 #include "files.h"
 
 #include <LittleFS.h>
+#include <sys/stat.h>
 
 namespace files {
 namespace {
 bool isMounted = false;
+
+// stat() instead of LittleFS.exists(): in core 2.x exists() opens the file and
+// logs an error for every missing one. "/littlefs" is LittleFS's mount point.
+bool present(const char* path) {
+  struct stat st;
+  return stat((std::string("/littlefs") + path).c_str(), &st) == 0;
+}
 }
 
 bool begin() {
@@ -66,7 +74,7 @@ bool writeJson(const char* path, const JsonDocument& doc, std::string& err) {
   return true;
 }
 
-bool exists(const char* path) { return isMounted && LittleFS.exists(path); }
+bool exists(const char* path) { return isMounted && present(path); }
 
 bool remove(const char* path) { return isMounted && LittleFS.remove(path); }
 
@@ -78,12 +86,12 @@ bool rename(const char* from, const char* to) {
 
 bool ensureDir(const char* path) {
   if (!isMounted) return false;
-  return LittleFS.exists(path) || LittleFS.mkdir(path);
+  return present(path) || LittleFS.mkdir(path);
 }
 
 std::vector<std::string> list(const char* dir) {
   std::vector<std::string> out;
-  if (!isMounted) return out;
+  if (!isMounted || !present(dir)) return out;
   File d = LittleFS.open(dir);
   if (!d || !d.isDirectory()) return out;
   for (File f = d.openNextFile(); f; f = d.openNextFile()) {

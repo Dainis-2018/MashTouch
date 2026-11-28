@@ -31,7 +31,12 @@ uint32_t connectedAt = 0;
 uint32_t lostAt = 0;
 bool wasConnected = false;
 std::string apSsid;
-bool scanRequested = false;
+// The core gives up on an async scan after 20 x 300 ms and reports it as
+// failed, but with the access point running a scan takes longer and still
+// finishes. So the scan is tracked here, with a longer timeout of its own.
+constexpr uint32_t kScanTimeoutMs = 15000;
+bool scanActive = false;
+uint32_t scanAt = 0;
 
 const settings::Net& cfg() { return settings::current().net; }
 
@@ -124,8 +129,6 @@ void loop() {
     // phone is connected to the AP.
     if (!tryingSta && apOn && now - staStartAt > kRetryMs && WiFi.softAPgetStationNum() == 0) startSta();
   }
-
-  if (scanRequested && WiFi.scanComplete() != WIFI_SCAN_RUNNING) scanRequested = false;
 }
 
 Status status() {
@@ -167,13 +170,18 @@ void forget() {
 }
 
 void startScan() {
-  if (WiFi.scanComplete() == WIFI_SCAN_RUNNING) return;
+  if (scanning()) return;
   WiFi.scanDelete();
-  WiFi.scanNetworks(true);  // async
-  scanRequested = true;
+  scanActive = WiFi.scanNetworks(true) == WIFI_SCAN_RUNNING;  // async
+  scanAt = millis();
 }
 
-bool scanning() { return WiFi.scanComplete() == WIFI_SCAN_RUNNING; }
+bool scanning() {
+  if (!scanActive) return false;
+  // Results (n >= 0), or no answer within our own timeout: done.
+  if (WiFi.scanComplete() >= 0 || millis() - scanAt > kScanTimeoutMs) scanActive = false;
+  return scanActive;
+}
 
 std::vector<Network> scanResults() {
   std::vector<Network> out;

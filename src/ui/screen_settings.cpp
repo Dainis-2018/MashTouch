@@ -247,16 +247,28 @@ void renderFields() {
   }
 }
 
+// Highlights the selected section in the side menu.
+void markSide() {
+  for (uint32_t i = 0; i < lv_obj_get_child_count(sideList); i++)
+    kit::setColor(lv_obj_get_child(sideList, (int32_t)i), (int)i == section ? kit::accent() : kit::panel());
+}
+
+// Picking a section swaps only the field list, so the side menu keeps its
+// scroll position.
 void renderSide() {
   for (size_t i = 0; i < table.size(); i++) {
     int idx = (int)i;
     lv_obj_t* b = kit::button(sideList, table[i].name, [idx]() {
+      if (idx == section) return;
       section = idx;
-      go(Screen::Settings);
+      markSide();
+      lv_obj_clean(fieldList);
+      lv_obj_scroll_to_y(fieldList, 0, LV_ANIM_OFF);
+      renderFields();
     });
     lv_obj_set_width(b, LV_PCT(100));
-    if (idx != section) lv_obj_set_style_bg_color(b, kit::panel(), 0);
   }
+  markSide();
 }
 
 }  // namespace
