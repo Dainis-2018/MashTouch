@@ -8,6 +8,7 @@
 # page changes, so unchanged builds stay incremental.
 import gzip
 import os
+import zlib
 
 Import("env")  # noqa: F821  (provided by PlatformIO/SCons)
 
@@ -17,6 +18,9 @@ dst = os.path.join(root, "src", "net", "webui_data.h")
 
 with open(src, "rb") as f:
     page = f.read()
+# The firmware version (tools/version.py) into the page, so the browser can
+# show which build its page came from.
+page = page.replace(b"@@FIRMWARE@@", env.get("MT_FIRMWARE", "unknown").encode(), 1)  # noqa: F821
 data = gzip.compress(page, compresslevel=9, mtime=0)
 
 lines = []
@@ -30,6 +34,8 @@ text = (
     "#include <stdint.h>\n\n"
     "static const uint8_t kWebUi[] = {\n" + "\n".join(lines) + "\n};\n"
     "static const size_t kWebUiLen = sizeof(kWebUi);\n"
+    "// CRC-32 of the page: an open browser tab reloads when it changes.\n"
+    "static const char kWebUiId[] = \"%08x\";\n" % (zlib.crc32(page) & 0xFFFFFFFF)
 )
 
 old = None

@@ -175,7 +175,7 @@ class Importer {
   };
   struct Pending {  // addition before the boil time is known
     Addition a;
-    int where;  // 0: at TIME, 1: boil start, 2: flameout
+    int where;  // 0: at TIME, 1: boil start, 2: flameout, 3: hopstand
   };
 
   std::string text(const std::string& raw) {
@@ -201,8 +201,14 @@ class Importer {
       p.where = 1;
       p.a.name += " (first wort)";
     } else if (item_.use == "aroma") {
-      p.where = 2;
-      p.a.name += " (aroma)";
+      // TIME is the steep time: a hopstand after the boil; 0 = at flameout.
+      if (item_.time > 0) {
+        p.where = 3;
+        if (item_.time > aromaMin_) aromaMin_ = item_.time;
+      } else {
+        p.where = 2;
+        p.a.name += " (aroma)";
+      }
     } else {
       skip(item_);  // dry hop, mash
       return;
@@ -253,10 +259,21 @@ class Importer {
     }
     settings::arrangeMash(r, steps_, outIndex);
 
+    // Aroma hops with a steep time: one hopstand as long as the longest.
+    // BeerXML 1.0 has no hopstand temperature: 80 C, to be checked.
+    if (aromaMin_ > 0) {
+      settings::Hopstand h = settings::newHopstand(r);
+      h.minutes = (uint16_t)(aromaMin_ > 600 ? 600 : lround(aromaMin_));
+      r.hopstands.push_back(h);
+    }
     for (const Pending& p : pending_) {
       Addition a = p.a;
       if (p.where == 1) a.atMinutes = r.boilMinutes;
       else if (p.where == 2) a.atMinutes = 0;
+      else if (p.where == 3) {
+        a.atMinutes = 0;
+        a.hopstand = 1;
+      }
       if (a.atMinutes > r.boilMinutes) a.atMinutes = r.boilMinutes;
       r.additions.push_back(a);
     }
@@ -277,6 +294,8 @@ class Importer {
       snprintf(buf, sizeof(buf), "%s: no mash, boil %u min, %u additions", r.name.c_str(), r.boilMinutes,
                (unsigned)r.additions.size());
     std::string note = buf;
+    if (!r.hopstands.empty())
+      note += "; aroma hops: hopstand " + std::to_string(r.hopstands[0].minutes) + " min at 80 C (check the temperature)";
     if (dropped) note += "; " + std::to_string(dropped) + " additions over the limit of 32 dropped";
     if (!skipped_.empty()) {
       note += "; not for brew day: ";
@@ -287,6 +306,7 @@ class Importer {
 
     steps_.clear();
     pending_.clear();
+    aromaMin_ = 0;
   }
 
   Result& res_;
@@ -294,6 +314,7 @@ class Importer {
   bool inRecipe_ = false;
   Recipe rec_;
   int boil_ = -1;
+  double aromaMin_ = 0;  // longest aroma hop steep time
   MashStep step_;
   bool haveTemp_ = false;
   std::vector<MashStep> steps_;

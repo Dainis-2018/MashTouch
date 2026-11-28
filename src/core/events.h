@@ -19,6 +19,7 @@ enum class Type : uint8_t {
   BrewFinished,
   BoilSoon,      // close to the boil: watch for a boil-over
   BoilStalled,   // heating in the boil phase but the temperature stopped rising
+  HopstandReached,  // cooled to the hopstand temperature: stop the chiller
   SensorFault,
   SafetyCut,     // over-temperature, heatsink, level
   AutotuneDone,

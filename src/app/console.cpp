@@ -229,7 +229,8 @@ void printStatus() {
   if (s.mode == controller::Mode::Auto) {
     Serial.printf(" | %s", s.stepName);
     if (s.phase == brew::Phase::Mash) Serial.printf(" %d/%d", s.step + 1, s.stepCount);
-    Serial.print(s.reached ? " reached " : " heating ");
+    bool down = s.phase == brew::Phase::Hopstand || s.phase == brew::Phase::Cooling;
+    Serial.print(s.reached ? " reached " : down ? " cooling " : " heating ");
     printTime(s.remainingMs);
   } else if (s.mode == controller::Mode::Manual) {
     Serial.printf(" | heater %s pump %s ", s.manualHeater ? "on" : "off", s.manualPump ? "on" : "off");
@@ -322,10 +323,17 @@ void printRecipe() {
   Serial.printf("  boil %u min\n", r.boilMinutes);
   for (size_t i = 0; i < r.additions.size(); i++) {
     const auto& a = r.additions[i];
-    Serial.printf("  additions.%u %-16s at %u min", (unsigned)i, a.name.c_str(), a.atMinutes);
+    if (a.hopstand) Serial.printf("  additions.%u %-16s at hopstand %u", (unsigned)i, a.name.c_str(), a.hopstand);
+    else Serial.printf("  additions.%u %-16s at %u min", (unsigned)i, a.name.c_str(), a.atMinutes);
     if (a.amount > 0) Serial.printf(", %g %s", a.amount, a.unit.c_str());
     Serial.println();
   }
+  for (size_t i = 0; i < r.hopstands.size(); i++) {
+    const auto& h = r.hopstands[i];
+    Serial.printf("  hopstands.%u %-16s %.1f C, %u min, pump %s%s\n", (unsigned)i, h.name.c_str(), h.tempC, h.minutes,
+                  h.pump ? "on" : "off", h.hold ? ", heater holds" : "");
+  }
+  Serial.printf("  cool to %.1f C\n", r.coolToC);
 }
 
 void printRecipes() {

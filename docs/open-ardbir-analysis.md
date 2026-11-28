@@ -60,6 +60,7 @@ MashTouch stores settings and recipes as **JSON on LittleFS** instead of fixed E
 |---|---|
 | 8 fixed mash steps with enzyme names | any number of steps, mash in, any number of rests, mash out; each with temperature, time and pump mode (on/off only) |
 | 10 recipes × 10 hops, minutes only | unlimited recipes (flash space), hops and other additions with name and amount |
+| one whirlpool setting (hot or cold, 1–10 min), cooling target in the settings | per recipe: any number of hopstands (temperature, time, pump, optional heater hold) with their own additions, and the cooling target; no cold whirlpool |
 | 1 DS18B20, 1 heater, 1 pump | any number of sensors and outputs, assigned by role |
 | blocking loops, `delay()` | non-blocking state machines driven from `loop()` |
 | 4 buttons + LCD, 6 languages | touchscreen + 2 buttons + web UI (English first, translations later) |

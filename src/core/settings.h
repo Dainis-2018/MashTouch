@@ -118,8 +118,6 @@ struct Pump {
   uint8_t primePulses = 5;
 };
 
-enum class Whirlpool : uint8_t { Off, Hot, Cold };
-
 struct Process {
   float boilTempC = 99.0f;
   // A step counts as reached at setpoint minus this.
@@ -128,9 +126,6 @@ struct Process {
   bool heatDuringRemoveMalt = false;  // hold the last step temperature
   bool iodineTest = false;
   uint16_t iodineTimeoutMin = 0;      // 0 = wait for confirmation
-  Whirlpool whirlpool = Whirlpool::Off;
-  uint8_t whirlpoolMin = 5;
-  float coolingTargetC = 25.0f;
   // Warn this far below the boil temperature (boil-over watch). 0 = off.
   float boilWarnC = 3.0f;
 };
@@ -221,8 +216,21 @@ struct MashStep {
 struct Addition {
   std::string name;
   uint16_t atMinutes = 0;  // minutes before the end of the boil
+  // 0: in the boil, at atMinutes. n: at the start of hopstand n (1-based).
+  uint8_t hopstand = 0;
   float amount = 0;
   std::string unit;
+};
+
+// Whirlpool / hopstand after the boil. When the kettle is hotter than tempC
+// the brewer runs the chiller until tempC is reached; then the step rests
+// for its minutes. A tempC at or above the boil means "right at flameout".
+struct Hopstand {
+  std::string name;
+  float tempC = 80.0f;
+  uint16_t minutes = 20;
+  bool pump = true;   // whirlpool
+  bool hold = false;  // the heater holds tempC during the rest
 };
 
 // The mash has a fixed frame and a free middle:
@@ -240,6 +248,9 @@ struct Recipe {
   float spargeTempC = 0;
   uint16_t boilMinutes = 60;  // 0 = no boil
   std::vector<Addition> additions;
+  // After the boil: hopstands in order, then cooling to coolToC.
+  std::vector<Hopstand> hopstands;
+  float coolToC = 20.0f;
 
   Recipe();
 };
@@ -249,6 +260,11 @@ struct Recipe {
 // to decide: the last step if it is at 75 C or more, otherwise a mash out
 // at the last temperature with no rest is added. An empty list: no mash.
 void arrangeMash(Recipe& r, std::vector<MashStep> steps, int mashOutIndex);
+
+// A new hopstand after the last one, and removing one: additions at a removed
+// hopstand go to the end of the boil, later ones keep their hopstand.
+Hopstand newHopstand(const Recipe& r);
+void removeHopstand(Recipe& r, int i);
 
 Settings& current();
 Recipe& recipe();  // the active recipe

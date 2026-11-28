@@ -5,6 +5,7 @@
 // Process flow adapted from Open ArdBir 2.8.3-RC auto_mode, stage_loop,
 // hop_add, add_malt, Iodine_Test, remove_malt, WaitStart, Cooling and
 // Whirlpool (see NOTICE.md), rewritten as a non-blocking state machine.
+// The fixed whirlpool became any number of hopstands with a temperature.
 
 #include "brew.h"
 
@@ -47,7 +48,7 @@ void Process::init(const settings::Recipe& r, const settings::Settings& s, uint1
   mashPowerPct_ = s.heater.mashPowerPct;
   delayMin_ = delayMin;
   boilTempC_ = cfg_.boilTempC;
-  coolTargetC_ = cfg_.coolingTargetC;
+  coolTargetC_ = r.coolToC;
   paused_ = false;
   iodineDone_ = false;
   fired_ = 0;
@@ -80,6 +81,9 @@ bool Process::restore(const settings::Recipe& r, const settings::Settings& s,
       enter(snap.phase);
       maltAdded_ = snap.elapsedMs > 0;  // the rest had started: malt is in
       break;
+    case Phase::Hopstand:
+      startHopstand(snap.step);
+      break;
     default:
       enter(snap.phase);
       break;
@@ -102,6 +106,8 @@ const char* Process::stepName() const {
     case Phase::Mash:
       return step_ < stepCount() ? seq_[step_].name.c_str() : "";
     case Phase::IodineTest: return "Iodine test";
+    case Phase::Hopstand:
+      return step_ < (int)recipe_.hopstands.size() ? recipe_.hopstands[step_].name.c_str() : "";
     default: return phaseName(phase_);
   }
 }
@@ -161,10 +167,11 @@ void Process::enter(Phase p) {
       stallMs_ = 0;
       stallRefC_ = 0;
       break;
-    case Phase::HotWhirlpool:
-    case Phase::ColdWhirlpool:
-      timer_.reset(cfg_.whirlpoolMin * kMin);
-      setPrompt(Prompt::StartWhirlpool);
+    case Phase::Hopstand:
+      setpoint_ = recipe_.hopstands[step_].tempC;
+      timer_.reset(recipe_.hopstands[step_].minutes * kMin);
+      standCooling_ = false;
+      setPrompt(Prompt::StartHopstand);
       break;
     case Phase::Cooling:
       setpoint_ = coolTargetC_;
@@ -206,14 +213,15 @@ void Process::afterRemoveMalt() {
   else afterBoil();
 }
 
-void Process::afterBoil() {
-  if (cfg_.whirlpool == settings::Whirlpool::Hot) enter(Phase::HotWhirlpool);
-  else enter(Phase::Cooling);
-}
+void Process::afterBoil() { startHopstand(0); }
 
-void Process::afterCooling() {
-  if (cfg_.whirlpool == settings::Whirlpool::Cold) enter(Phase::ColdWhirlpool);
-  else enter(Phase::Finished);
+void Process::startHopstand(int i) {
+  if (i < 0 || i >= (int)recipe_.hopstands.size()) {
+    enter(Phase::Cooling);
+    return;
+  }
+  step_ = i;
+  enter(Phase::Hopstand);
 }
 
 void Process::advance() {
@@ -234,19 +242,11 @@ void Process::advance() {
     case Phase::IodineTest: startStep(step_); break;
     case Phase::RemoveMalt: afterRemoveMalt(); break;
     case Phase::Boil:
-      // Flameout additions that did not fire yet.
-      for (int i = 0; i < (int)recipe_.additions.size() && i < kMaxAdditions; i++) {
-        if (!(fired_ & (1UL << i))) {
-          fired_ |= 1UL << i;
-          lastAddition_ = i;
-          events::post(events::Type::Addition, (int16_t)i);
-        }
-      }
+      fireAdditions(0);  // flameout additions that did not fire yet
       afterBoil();
       break;
-    case Phase::HotWhirlpool: enter(Phase::Cooling); break;
-    case Phase::Cooling: afterCooling(); break;
-    case Phase::ColdWhirlpool: enter(Phase::Finished); break;
+    case Phase::Hopstand: startHopstand(step_ + 1); break;
+    case Phase::Cooling: enter(Phase::Finished); break;
     case Phase::Finished: stop(); break;
   }
 }
@@ -276,7 +276,7 @@ void Process::answer(bool yes) {
     case Prompt::IodineTest:
       if (yes) advance();  // no: keep holding and testing
       break;
-    case Prompt::StartWhirlpool:
+    case Prompt::StartHopstand:
     case Prompt::StartCooling:
       if (yes) {
         prompt_ = Prompt::None;
@@ -295,6 +295,7 @@ void Process::setStepTemp(float c) {
   switch (phase_) {
     case Phase::Mash: seq_[step_].tempC = c; break;
     case Phase::Boil: boilTempC_ = c; break;
+    case Phase::Hopstand: recipe_.hopstands[step_].tempC = c; break;
     case Phase::Cooling: coolTargetC_ = c; break;
     default: return;
   }
@@ -302,7 +303,15 @@ void Process::setStepTemp(float c) {
 }
 
 void Process::startTimerNow(float tempC) {
-  if (reached_ || (phase_ != Phase::Mash && phase_ != Phase::Boil)) return;
+  if (reached_ || (phase_ != Phase::Mash && phase_ != Phase::Boil && phase_ != Phase::Hopstand)) return;
+  if (phase_ == Phase::Hopstand) {
+    // Cooled far enough by the brewer's judgement.
+    if (prompt_ != Prompt::None) return;
+    reached_ = true;
+    fireAdditions(step_ + 1);
+    events::post(events::Type::TempReached);
+    return;
+  }
   if (phase_ == Phase::Boil && tempC < kManualBoilMinC) return;  // not a boil yet
   if (phase_ == Phase::Boil && tempC < setpoint_) {
     boilTempC_ = tempC;  // this kettle boils here: hold the boil power from now on
@@ -318,8 +327,7 @@ void Process::setRemainingMin(uint16_t min) {
     case Phase::Mash:
     case Phase::IodineTest:
     case Phase::Boil:
-    case Phase::HotWhirlpool:
-    case Phase::ColdWhirlpool:
+    case Phase::Hopstand:
       timer_.setDuration(timer_.elapsedMs() + min * kMin);
       break;
     default:
@@ -327,10 +335,19 @@ void Process::setRemainingMin(uint16_t min) {
   }
 }
 
+void Process::fireAdditions(int hopstand) {
+  for (int i = 0; i < (int)recipe_.additions.size() && i < kMaxAdditions; i++) {
+    if ((fired_ & (1UL << i)) || recipe_.additions[i].hopstand != hopstand) continue;
+    fired_ |= 1UL << i;
+    lastAddition_ = i;
+    events::post(events::Type::Addition, (int16_t)i);
+  }
+}
+
 void Process::checkAdditions() {
   uint32_t remaining = timer_.remainingMs();
   for (int i = 0; i < (int)recipe_.additions.size() && i < kMaxAdditions; i++) {
-    if (fired_ & (1UL << i)) continue;
+    if ((fired_ & (1UL << i)) || recipe_.additions[i].hopstand) continue;
     uint16_t at = recipe_.additions[i].atMinutes;
     if (at >= recipe_.boilMinutes || remaining <= at * kMin) {
       fired_ |= 1UL << i;
@@ -466,11 +483,22 @@ Output Process::tick(float tempC, uint32_t dtMs, bool pumpPriming) {
       }
       break;
 
-    case Phase::HotWhirlpool:
-    case Phase::ColdWhirlpool:
+    case Phase::Hopstand: {
       if (prompt_ != Prompt::None) break;
-      out.pump.mode = PumpMode::On;
+      const settings::Hopstand& h = recipe_.hopstands[step_];
+      out.pump.mode = h.pump ? PumpMode::On : PumpMode::Off;
       out.pump.stopTempApplies = false;
+      if (!reached_) {
+        // Hotter than the hopstand: the brewer runs the chiller until it is reached.
+        if (tempC > setpoint_ + cfg_.reachedTolC) {
+          standCooling_ = true;
+          break;
+        }
+        reached_ = true;
+        fireAdditions(step_ + 1);
+        events::post(standCooling_ ? events::Type::HopstandReached : events::Type::TempReached);
+      }
+      if (h.hold) regulate(setpoint_);
       counting_ = true;
       timer_.tick(dtMs);
       if (timer_.done()) {
@@ -478,6 +506,7 @@ Output Process::tick(float tempC, uint32_t dtMs, bool pumpPriming) {
         advance();
       }
       break;
+    }
 
     case Phase::Cooling:
       if (prompt_ != Prompt::None) break;
@@ -504,9 +533,8 @@ const char* phaseName(Phase p) {
     case Phase::IodineTest: return "Iodine test";
     case Phase::RemoveMalt: return "Remove malt";
     case Phase::Boil: return "Boil";
-    case Phase::HotWhirlpool: return "Hot whirlpool";
+    case Phase::Hopstand: return "Hopstand";
     case Phase::Cooling: return "Cooling";
-    case Phase::ColdWhirlpool: return "Whirlpool";
     case Phase::Finished: return "Finished";
   }
   return "?";
@@ -519,7 +547,7 @@ const char* promptName(Prompt p) {
     case Prompt::AddMalt: return "Add malt, then confirm";
     case Prompt::IodineTest: return "Iodine test: conversion complete?";
     case Prompt::RemoveMalt: return "Remove malt, then confirm";
-    case Prompt::StartWhirlpool: return "Start whirlpool?";
+    case Prompt::StartHopstand: return "Start the hopstand?";
     case Prompt::StartCooling: return "Start cooling?";
     case Prompt::Finished: return "Brew finished";
   }

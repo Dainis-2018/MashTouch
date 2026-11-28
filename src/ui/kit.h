@@ -73,10 +73,11 @@ void confirm(const char* text, const char* yesText, Fn yes, Fn no = Fn());
 // A list of choices plus Cancel; picked gets the index.
 void choose(const char* title, const std::vector<std::string>& options, std::function<void(int)> picked);
 // Information with an OK button.
-void message(const char* title, const char* text, Fn ok = Fn());
+// Returns the popup (delete it to close the message).
+lv_obj_t* message(const char* title, const char* text, Fn ok = Fn());
 // Short notice that disappears by itself.
 void toast(const char* text);
 // Close all popups now (not from inside a popup event).
-void closePopups();
+void closePopups(lv_obj_t* keep = nullptr);  // keep: one popup that stays open
 
 }  // namespace kit

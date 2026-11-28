@@ -42,7 +42,7 @@ function defaultSettings() {
     pump: {cycleMin: 10, restMin: 2, restRestartDropC: 1, stopTempC: 95, stopHystC: 2, externalSensor: false,
            inBoil: false, duringCooling: false, autoPrime: true, primePulses: 5},
     process: {boilTempC: 99, reachedTolC: 0.2, skipRemoveMalt: false, heatDuringRemoveMalt: false, iodineTest: false,
-              iodineTimeoutMin: 0, whirlpool: 'off', whirlpoolMin: 5, coolingTargetC: 25, boilWarnC: 3},
+              iodineTimeoutMin: 0, boilWarnC: 3},
     fan: {runOnSec: 120, onTempC: 40, fullTempC: 55, alarmTempC: 70, minPct: 40},
     safety: {maxTempC: 110, level: 'ignore', runawayC: 5},
     sparge: {tempC: 76, hystC: 1, autoWithBrew: true},
@@ -62,14 +62,15 @@ function defaultSettings() {
 function defaultRecipe() {
   const st = (name, tempC, minutes) => ({name, tempC, minutes, pump: 'on'});
   return {
-    version: 3, name: 'Single infusion', mash: true,
+    version: 4, name: 'Single infusion', mash: true,
     mashIn: st('Mash in', 68, 0), rests: [st('Saccharification', 66, 60)], mashOut: st('Mash out', 76, 10),
     boilMinutes: 60,
     additions: [
-      {name: 'Bittering hops', atMinutes: 60, amount: 0, unit: 'g'},
-      {name: 'Aroma hops', atMinutes: 15, amount: 0, unit: 'g'},
-      {name: 'Flameout hops', atMinutes: 0, amount: 0, unit: 'g'},
+      {name: 'Bittering hops', atMinutes: 60, hopstand: 0, amount: 0, unit: 'g'},
+      {name: 'Aroma hops', atMinutes: 15, hopstand: 0, amount: 0, unit: 'g'},
+      {name: 'Flameout hops', atMinutes: 0, hopstand: 0, amount: 0, unit: 'g'},
     ],
+    hopstands: [], coolToC: 20,
   };
 }
 
@@ -80,7 +81,8 @@ try {
   for (const [k, v] of Object.entries(saved.settings || {}))   // keep defaults for settings added later
     def[k] = v && typeof v === 'object' && !Array.isArray(v) ? Object.assign(def[k] || {}, v) : v;
   db.settings = def;
-  db.recipes = saved.recipes || db.recipes;
+  for (const k of ['whirlpool', 'whirlpoolMin', 'coolingTargetC']) delete def.process[k];   // moved into the recipe
+  if (saved.recipes) db.recipes = Object.fromEntries(Object.entries(saved.recipes).map(([id, r]) => [id, normalizeRecipe(r)]));   // older versions
   db.logs = saved.logs || [];
 } catch (e) { /* first run */ }
 const save = () => fs.writeFileSync(DATA, JSON.stringify(db, null, 2));
@@ -118,11 +120,14 @@ function arrangeMash(r, steps, outIndex) {
 function normalizeRecipe(j) {
   const step = (s, name) => ({name: (s && s.name) || name, tempC: +((s && s.tempC) || 0), minutes: Math.round(+((s && s.minutes) || 0)),
     pump: ['off', 'on', 'cycle'].includes(s && s.pump) ? s.pump : 'on'});
-  const r = {version: 3, name: j.name || 'Recipe', mash: j.mash !== false, spargeTempC: +(j.spargeTempC || 0),
+  const r = {version: 4, name: j.name || 'Recipe', mash: j.mash !== false, spargeTempC: +(j.spargeTempC || 0),
     mashIn: step(j.mashIn, 'Mash in'), rests: (j.rests || []).map((s, i) => step(s, 'Rest ' + (i + 1))),
     mashOut: step(j.mashOut, 'Mash out'), boilMinutes: Math.round(+(j.boilMinutes ?? 60)),
     additions: (j.additions || []).map(a => ({name: a.name || 'Addition', atMinutes: Math.round(+(a.atMinutes || 0)),
-      amount: +(a.amount || 0), unit: a.unit || ''}))};
+      hopstand: Math.round(+(a.hopstand || 0)), amount: +(a.amount || 0), unit: a.unit || ''})),
+    hopstands: (j.hopstands || []).map((h, i) => ({name: h.name || 'Hopstand ' + (i + 1), tempC: +(h.tempC ?? 80),
+      minutes: Math.round(+(h.minutes ?? 20)), pump: h.pump !== false, hold: !!h.hold})),
+    coolToC: +(j.coolToC ?? 20)};
   if ((j.version || 1) < 3 && Array.isArray(j.steps)) {  // old firmware format
     let outIndex = -1;
     const steps = j.steps.map((s, i) => { if (s.mashOut) outIndex = i; return step(s, 'Step ' + (i + 1)); });
@@ -143,6 +148,13 @@ function validate(r) {
   }
   if (r.boilMinutes > 600) return 'boil longer than 10 h';
   if (r.additions.length > 32) return 'more than 32 additions';
+  if (r.hopstands.length > 8) return 'more than 8 hopstands';
+  for (const h of r.hopstands) {
+    if (!(h.tempC >= 1 && h.tempC <= 100)) return h.name + ': temperature must be 1..100 C';
+    if (h.minutes > 600) return h.name + ': more than 10 h';
+  }
+  for (const a of r.additions) if (a.hopstand > r.hopstands.length) return `${a.name}: hopstand ${a.hopstand} does not exist`;
+  if (!(r.coolToC >= 1 && r.coolToC <= 99)) return 'cooling target must be 1..99 C';
   return null;
 }
 
@@ -164,14 +176,14 @@ function parseBeerXml(buf) {
   const xml = buf.toString(latin1 ? 'latin1' : 'utf8');
   const res = {recipes: [], notes: []};
   const stack = [];
-  let text = '', inRecipe = false, rec, boil, steps, pending, skipped, step, item, kind;
+  let text = '', inRecipe = false, rec, boil, steps, pending, skipped, step, item, kind, aromaMin;
   const num = v => parseFloat(String(v).replace(',', '.')) || 0;
   const clean = t => fold(entities(t)).trim();
   const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>|<![^>]*>|<(\/?)([^\s/>]+)[^>]*?(\/?)>|([^<]+)/g;
   let m;
   const start = (tag, parent) => {
     if (tag === 'RECIPE' && (!parent || parent === 'RECIPES')) {
-      inRecipe = true; rec = {name: ''}; boil = -1; steps = []; pending = []; skipped = [];
+      inRecipe = true; rec = {name: ''}; boil = -1; steps = []; pending = []; skipped = []; aromaMin = 0;
     } else if (!inRecipe) return;
     else if (tag === 'MASH_STEP') step = {name: '', tempC: null, minutes: 0, pump: 'on'};
     else if (tag === 'HOP' && parent === 'HOPS') { item = {use: '', amount: 0, time: 0, display: '', isWeight: true, name: ''}; kind = 'hop'; }
@@ -194,6 +206,7 @@ function parseBeerXml(buf) {
       const a = {name: item.name || 'Hops', amount: Math.round(item.amount * 10000) / 10, unit: 'g', atMinutes: Math.round(item.time)};
       if (item.use === 'boil') pending.push([a, 0]);
       else if (item.use.includes('first wort')) { a.name += ' (first wort)'; pending.push([a, 1]); }
+      else if (item.use === 'aroma' && item.time > 0) { pending.push([a, 3]); aromaMin = Math.max(aromaMin, item.time); }
       else if (item.use === 'aroma') { a.name += ' (aroma)'; pending.push([a, 2]); }
       else skipped.push(`${item.name} (${item.use || 'no use'})`);
       kind = null;
@@ -208,18 +221,22 @@ function parseBeerXml(buf) {
       }
       kind = null;
     } else if (tag === 'RECIPE') {
-      const r = {version: 3, name: rec.name || 'Imported recipe', boilMinutes: boil >= 0 ? Math.min(boil, 600) : 60, additions: []};
+      const r = {version: 4, name: rec.name || 'Imported recipe', boilMinutes: boil >= 0 ? Math.min(boil, 600) : 60, additions: [],
+        hopstands: aromaMin > 0 ? [{name: 'Hopstand', tempC: 80, minutes: Math.min(600, Math.round(aromaMin)), pump: true, hold: false}] : [], coolToC: 20};
       let outIndex = -1;
       steps.forEach((s, i) => { if (!s.name) s.name = 'Step ' + (i + 1); if (i > 0 && /out/i.test(s.name)) outIndex = i; });
       arrangeMash(r, steps, outIndex);
       for (const [a, where] of pending) {
+        a.hopstand = 0;
         if (where === 1) a.atMinutes = r.boilMinutes; else if (where === 2) a.atMinutes = 0;
+        else if (where === 3) { a.atMinutes = 0; a.hopstand = 1; }
         a.atMinutes = Math.min(a.atMinutes, r.boilMinutes);
         r.additions.push(a);
       }
       r.additions.sort((x, y) => y.atMinutes - x.atMinutes);
       let note = r.mash ? `${r.name}: mash in ${r.mashIn.tempC.toFixed(1)} C, ${r.rests.length} rest(s), mash out ${r.mashOut.tempC.toFixed(1)} C, boil ${r.boilMinutes} min, ${r.additions.length} additions`
                         : `${r.name}: no mash, boil ${r.boilMinutes} min, ${r.additions.length} additions`;
+      if (r.hopstands.length) note += `; aroma hops: hopstand ${r.hopstands[0].minutes} min at 80 C (check the temperature)`;
       if (skipped.length) note += '; not for brew day: ' + skipped.join(', ');
       res.notes.push(note);
       res.recipes.push(r);
@@ -281,19 +298,21 @@ const K = {
   setpoint: 0, boilLatched: false, integral: 0, duty: 0, pumpOn: false, override: null, primeUntil: 0,
   manualHeater: false, manualPump: false, countdown: false, tune: {cycles: 0, of: 4, high: true, startT: 0},
   water: 15, sensor: 15, fan: 0, lastHeat: -1e9, simSpeed: parseFloat(arg('speed', '20')), vnow: 0,
-  boilPower: 80, events: [], eventSeq: 0, error: '',
+  boilPower: 80, events: [], eventSeq: 0, error: '', alertSeq: 0, alertAck: 0,
 };
 K.water = K.sensor = S().sim.startC;
 
 const PHASE_NAME = {idle: 'Idle', waterCheck: 'Water check', prime: 'Pump prime', delayedStart: 'Delayed start', mash: 'Mash',
-  iodineTest: 'Iodine test', removeMalt: 'Remove malt', boil: 'Boil', hotWhirlpool: 'Hot whirlpool', cooling: 'Cooling',
-  coldWhirlpool: 'Whirlpool', finished: 'Finished'};
+  iodineTest: 'Iodine test', removeMalt: 'Remove malt', boil: 'Boil', hopstand: 'Hopstand', cooling: 'Cooling',
+  finished: 'Finished'};
 const PROMPT_TEXT = {waterAdded: 'Water added?', addMalt: 'Add malt, then confirm', iodineTest: 'Iodine test: conversion complete?',
-  removeMalt: 'Remove malt, then confirm', startWhirlpool: 'Start whirlpool?', startCooling: 'Start cooling?', finished: 'Brew finished'};
+  removeMalt: 'Remove malt, then confirm', startHopstand: 'Start the hopstand?', startCooling: 'Start cooling?', finished: 'Brew finished'};
 
 const LOG_TEXT = {'temp-reached': 'Temperature reached', 'step-done': 'Step done', 'boil-soon': 'Close to the boil',
-  'boil-stalled': 'Temperature stopped rising', 'brew-finished': 'Brew finished'};
+  'boil-stalled': 'Temperature stopped rising', 'brew-finished': 'Brew finished', 'hopstand-reached': 'Hopstand temperature reached'};
+const ALERTS = ['addition', 'timer-done', 'boil-soon', 'hopstand-reached', 'sensor-fault', 'safety-cut', 'autotune-done', 'autotune-failed'];
 function event(type, text) {
+  if (ALERTS.includes(type)) K.alertSeq = (K.alertSeq + 1) & 0xffff;
   K.events.push({seq: ++K.eventSeq, type, text: text || ''});
   if (K.events.length > 12) K.events.shift();
   if (K.log) {
@@ -332,12 +351,12 @@ function enter(phase) {
     case 'removeMalt': K.prompt = 'removeMalt'; break;
     case 'boil': K.setpoint = P.boilTempC; K.durationMs = K.recipe.boilMinutes * 60000;
       K.boilWarned = K.stallWarned = false; K.stallMs = 0; K.stallRef = 0; break;
-    case 'hotWhirlpool': case 'coldWhirlpool': K.durationMs = P.whirlpoolMin * 60000; K.prompt = 'startWhirlpool'; break;
-    case 'cooling': K.setpoint = P.coolingTargetC; K.prompt = 'startCooling'; break;
+    case 'hopstand': { const h = K.recipe.hopstands[K.step]; K.setpoint = h.tempC; K.durationMs = h.minutes * 60000; K.standCooling = false; K.prompt = 'startHopstand'; break; }
+    case 'cooling': K.setpoint = K.recipe.coolToC; K.prompt = 'startCooling'; break;
     case 'finished': K.prompt = 'finished'; event('brew-finished'); break;
   }
   if (K.prompt) event('prompt', PROMPT_TEXT[K.prompt]);
-  event('step-started', PHASE_NAME[phase]);
+  event('step-started', phase === 'hopstand' ? 'Hopstand: ' + K.recipe.hopstands[K.step].name : PHASE_NAME[phase]);
 }
 function startStep(i) {
   if (i >= K.seq.length) return afterMash();
@@ -348,8 +367,9 @@ function startStep(i) {
 const startMash = () => startStep(0);
 function afterMash() { if (!S().process.skipRemoveMalt && K.seq.length) enter('removeMalt'); else afterRemoveMalt(); }
 function afterRemoveMalt() { if (K.recipe.boilMinutes > 0) enter('boil'); else afterBoil(); }
-function afterBoil() { if (S().process.whirlpool === 'hot') enter('hotWhirlpool'); else enter('cooling'); }
-function afterCooling() { if (S().process.whirlpool === 'cold') enter('coldWhirlpool'); else enter('finished'); }
+const afterBoil = () => startHopstand(0);
+function startHopstand(i) { if (i >= K.recipe.hopstands.length) return enter('cooling'); K.step = i; enter('hopstand'); }
+function fireAdditions(stand) { K.recipe.additions.forEach((a, i) => { if (!K.fired.has(i) && (a.hopstand || 0) === stand) fireAddition(i); }); }
 function advance() {
   switch (K.phase) {
     case 'waterCheck': if (S().pump.autoPrime) enter('prime'); else if (K.delayMin) enter('delayedStart'); else startMash(); break;
@@ -358,12 +378,9 @@ function advance() {
     case 'mash': startStep(K.step + 1); break;
     case 'iodineTest': startStep(K.step); break;
     case 'removeMalt': afterRemoveMalt(); break;
-    case 'boil':
-      K.recipe.additions.forEach((a, i) => { if (!K.fired.has(i)) fireAddition(i); });
-      afterBoil(); break;
-    case 'hotWhirlpool': enter('cooling'); break;
-    case 'cooling': afterCooling(); break;
-    case 'coldWhirlpool': enter('finished'); break;
+    case 'boil': fireAdditions(0); afterBoil(); break;
+    case 'hopstand': startHopstand(K.step + 1); break;
+    case 'cooling': enter('finished'); break;
     case 'finished': toIdle(); break;
   }
 }
@@ -414,19 +431,21 @@ const ACTIONS = {
   },
   skip() { if (K.mode === 'auto' && K.phase !== 'finished') advance(); return true; },
   startTimer() {
-    if (K.mode !== 'auto' || K.reached || (K.phase !== 'mash' && K.phase !== 'boil')) return true;
+    if (K.mode !== 'auto' || K.reached || !['mash', 'boil', 'hopstand'].includes(K.phase)) return true;
+    if (K.phase === 'hopstand') { if (!K.prompt) { K.reached = true; fireAdditions(K.step + 1); event('temp-reached'); } return true; }
     if (K.phase === 'boil' && K.sensor < 85) { K.error = 'not near the boil yet'; return false; }
     if (K.phase === 'boil' && K.sensor < K.setpoint) K.setpoint = Math.round(K.sensor * 100) / 100;  // this kettle boils here
     K.reached = true; event('temp-reached');
     return true;
   },
+  ackAlerts() { K.alertAck = K.alertSeq; return true; },
   answer(b) {
     if (K.mode !== 'auto' || !K.prompt) return true;
     const yes = !!b.yes, p = K.prompt;
     if (p === 'waterAdded' || p === 'removeMalt') { if (yes) advance(); else toIdle(); }
     else if (p === 'addMalt') { if (!yes) toIdle(); else { K.maltAdded = true; K.prompt = ''; K.override = null; } }
     else if (p === 'iodineTest') { if (yes) advance(); }
-    else if (p === 'startWhirlpool' || p === 'startCooling') { if (yes) K.prompt = ''; else advance(); }
+    else if (p === 'startHopstand' || p === 'startCooling') { if (yes) K.prompt = ''; else advance(); }
     else if (p === 'finished') toIdle();
     return true;
   },
@@ -439,9 +458,10 @@ const ACTIONS = {
   heaterToggle() { if (K.mode === 'manual') K.manualHeater = !K.manualHeater; return true; },
   setpoint(b) {
     if (K.mode === 'manual') K.setpoint = b.tempC;
-    else if (K.mode === 'auto' && ['mash', 'boil', 'cooling'].includes(K.phase)) {
+    else if (K.mode === 'auto' && ['mash', 'boil', 'hopstand', 'cooling'].includes(K.phase)) {
       K.setpoint = b.tempC;
       if (K.phase === 'mash') K.seq[K.step].tempC = b.tempC;
+      if (K.phase === 'hopstand') K.recipe.hopstands[K.step].tempC = b.tempC;
     }
     return true;
   },
@@ -534,14 +554,21 @@ function tick() {
           K.timerMs += dt;
           const left = K.durationMs - K.timerMs;
           K.recipe.additions.forEach((a, i) => {
-            if (!K.fired.has(i) && (a.atMinutes >= K.recipe.boilMinutes || left <= a.atMinutes * 60000)) fireAddition(i);
+            if (!K.fired.has(i) && !a.hopstand && (a.atMinutes >= K.recipe.boilMinutes || left <= a.atMinutes * 60000)) fireAddition(i);
           });
           if (K.timerMs >= K.durationMs) { event('step-done'); advance(); }
         }
         break;
-      case 'hotWhirlpool': case 'coldWhirlpool':
+      case 'hopstand':
         if (!K.prompt) {
-          pumpMode = 'on'; stopApplies = false; K.timerMs += dt;
+          const h = K.recipe.hopstands[K.step];
+          pumpMode = h.pump ? 'on' : 'off'; stopApplies = false;
+          if (!K.reached) {
+            if (t > K.setpoint + P.reachedTolC) { K.standCooling = true; chill = true; break; }   // the brewer runs the chiller
+            K.reached = true; fireAdditions(K.step + 1); event(K.standCooling ? 'hopstand-reached' : 'temp-reached');
+          }
+          if (h.hold) sp = K.setpoint;
+          K.timerMs += dt;
           if (K.timerMs >= K.durationMs) { event('step-done'); advance(); }
         }
         break;
@@ -622,7 +649,8 @@ setInterval(tick, 100);
 
 function status() {
   const r = K.recipe;
-  const stepName = K.phase === 'mash' ? (K.seq[K.step] || {}).name : K.phase === 'iodineTest' ? 'Iodine test' : PHASE_NAME[K.phase];
+  const stepName = K.phase === 'mash' ? (K.seq[K.step] || {}).name : K.phase === 'iodineTest' ? 'Iodine test'
+    : K.phase === 'hopstand' ? (K.recipe.hopstands[K.step] || {}).name : PHASE_NAME[K.phase];
   let zone = 'off';
   const boil = S().process.boilTempC;
   if (K.mode === 'autotune') zone = 'tune';
@@ -654,7 +682,7 @@ function status() {
     sparge: {available: spargeAvailable(), on: K.spargeOn, heating: K.spargeHeating, temp: Math.round(K.spargeWater * 100) / 100,
              setpoint: K.spargeSet},
     clock: Math.round(K.vnow / 1000), time: Math.round(Date.now() / 1000),
-    eventSeq: K.eventSeq, events: K.events, uptime: Math.round(process.uptime()),
+    ui: String(fs.statSync(PAGE).mtimeMs), firmware: 'mock build 0 (PC mock)', alerts: {seq: K.alertSeq, ack: K.alertAck}, eventSeq: K.eventSeq, events: K.events, uptime: Math.round(process.uptime()),
     wifi: {connected: true, rssi: -58, apOn: false},
     _brewRecipe: r,
   };
@@ -667,7 +695,7 @@ function status() {
 function getPath(obj, p) {
   return p.split('.').reduce((o, k) => (o == null ? undefined : Array.isArray(o) ? o[parseInt(k, 10)] : o[k]), obj);
 }
-const ENUMS = {'heater.controlSensor': ['kettle', 'rims'], 'process.whirlpool': ['off', 'hot', 'cold'],
+const ENUMS = {'heater.controlSensor': ['kettle', 'rims'],
   'safety.level': ['ignore', 'closed', 'open']};
 function setSetting(p, value) {
   if (p === 'version' || p === 'activeRecipe') return 'read-only here';
@@ -711,7 +739,7 @@ function route(req, res, body) {
   let mm;
 
   if (p === '/api/status' && m === 'GET') { const s = status(); delete s._brewRecipe; return send(res, 200, s); }
-  if (p === '/api/info' && m === 'GET') return send(res, 200, {version: 'mock', build: 'PC mock (tools/mock/server.js)',
+  if (p === '/api/info' && m === 'GET') return send(res, 200, {version: 'mock', build: 0, git: 'PC mock', sourcesTime: '', firmware: 'mock build 0 (PC mock)',
     heapFree: 180000, psramFree: 8000000, fsUsed: Buffer.byteLength(JSON.stringify(db)), fsTotal: 3538944,
     uptime: Math.round(process.uptime()), sketchFree: 6500000});
   if (p === '/api/brew/recipe' && m === 'GET') return send(res, 200, K.recipe || activeRecipe());

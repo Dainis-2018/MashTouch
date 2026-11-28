@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="256" height="256" role="img" aria-label="MashTouch">
+<title>MashTouch</title>
+<defs>
+<linearGradient id="mt" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#242a32"/>
+<stop offset="1" stop-color="#111418"/>
+</linearGradient>
+<linearGradient id="ma" x1="0" y1="1" x2="1" y2="0">
+<stop offset="0" stop-color="#f0b13d"/>
+<stop offset="0.6" stop-color="#ff8a4c"/>
+<stop offset="1" stop-color="#e5483a"/>
+</linearGradient>
+<linearGradient id="mk" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ffd98a"/>
+<stop offset="1" stop-color="#e09a26"/>
+</linearGradient>
+<linearGradient id="mg" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#e9a73a"/>
+<stop offset="1" stop-color="#9c6a1a"/>
+</linearGradient>
+</defs>
+<rect x="2" y="2" width="124" height="124" rx="28" fill="url(#mt)" stroke="#353b45" stroke-width="2"/>
+<path d="M35.01 94.99A41 41 0 1 1 92.99 94.99" fill="none" stroke="#2c323b" stroke-width="8" stroke-linecap="round"/>
+<path d="M35.01 94.99A41 41 0 1 1 103.6 55.39" fill="none" stroke="url(#ma)" stroke-width="8" stroke-linecap="round"/>
+<circle cx="103.6" cy="55.39" r="6.5" fill="#fff4dc" stroke="#111418" stroke-width="2.5"/>
+<path d="M64 104V46" stroke="url(#mg)" stroke-width="3" stroke-linecap="round"/>
+<ellipse cx="56.8" cy="84" rx="5.4" ry="8.8" transform="rotate(-34 56.8 84)" fill="url(#mk)"/>
+<ellipse cx="71.2" cy="84" rx="5.4" ry="8.8" transform="rotate(34 71.2 84)" fill="url(#mk)"/>
+<ellipse cx="56.8" cy="70" rx="5.4" ry="8.8" transform="rotate(-34 56.8 70)" fill="url(#mk)"/>
+<ellipse cx="71.2" cy="70" rx="5.4" ry="8.8" transform="rotate(34 71.2 70)" fill="url(#mk)"/>
+<ellipse cx="56.8" cy="56" rx="5.4" ry="8.8" transform="rotate(-34 56.8 56)" fill="url(#mk)"/>
+<ellipse cx="71.2" cy="56" rx="5.4" ry="8.8" transform="rotate(34 71.2 56)" fill="url(#mk)"/>
+<ellipse cx="64" cy="42.5" rx="5.4" ry="8.8" transform="rotate(0 64 42.5)" fill="url(#mk)"/>
+</svg>

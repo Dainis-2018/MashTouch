@@ -46,7 +46,7 @@ The brew continues in the saved phase and step with the time already spent. The 
 get heater
 set heater.kp 25
 set outputs.1.role heater          OUT2 becomes a second heater
-set process.whirlpool hot
+set process.iodineTest true
 set safety.level closed            heater only with the level switch closed
 sensor 0 role kettle
 sensor 1 role heatsink
@@ -60,15 +60,18 @@ rset rests.0.minutes 45
 rset rests [{"name":"Beta","tempC":63,"minutes":40},{"name":"Alpha","tempC":72,"minutes":20}]
 rset mashOut.tempC 78
 rset additions.1.amount 30
+rset hopstands [{"name":"Hopstand","tempC":80,"minutes":20}]
+rset additions.2.hopstand 1        addition 3 at the start of hopstand 1
+rset coolToC 18
 recipes
 recipe use single-infusion
 ```
 
-A recipe file (version 3):
+A recipe file (version 4):
 
 ```json
 {
-  "version": 3,
+  "version": 4,
   "name": "Pale Ale",
   "mash": true,
   "mashIn":  {"name": "Mash in", "tempC": 67, "minutes": 0, "pump": "on"},
@@ -78,8 +81,13 @@ A recipe file (version 3):
   "mashOut": {"name": "Mash out", "tempC": 76, "minutes": 10, "pump": "on"},
   "boilMinutes": 60,
   "additions": [
-    {"name": "Bittering hops", "atMinutes": 60, "amount": 25, "unit": "g"}
-  ]
+    {"name": "Bittering hops", "atMinutes": 60, "hopstand": 0, "amount": 25, "unit": "g"},
+    {"name": "Citra", "atMinutes": 0, "hopstand": 1, "amount": 50, "unit": "g"}
+  ],
+  "hopstands": [
+    {"name": "Hopstand", "tempC": 80, "minutes": 20, "pump": true, "hold": false}
+  ],
+  "coolToC": 20
 }
 ```
 
@@ -89,10 +97,16 @@ A recipe file (version 3):
 - **No mash-out heating:** set the mash out to the last rest's temperature with 0 minutes, and the brew goes straight to *remove malt*.
 - **Pump:** `pump` is `off`, `on` or `cycle` (rest cycles). The pump is switched on/off only; older files with a `speedPct` field still load (it is ignored).
 - **Sparge:** `spargeTempC` is the sparge water temperature, 0 for no sparge. It is shown when the bag comes out; with a sparge heater it is heated from the start of the brew until the boil.
+- **Additions:** `hopstand` 0 = in the boil, `atMinutes` before its end (the boil time = at the start, 0 = at flameout). `hopstand` n = at the start of hopstand n (1-based), when its temperature is reached; `atMinutes` is then unused.
+- **After the boil:** `hopstands` run in order (up to 8), then the kettle is cooled to `coolToC` (the pitching temperature) and the brew ends.
+  - Each hopstand (whirlpool) asks to start. When the kettle is hotter than `tempC`, the brewer runs the chiller; at `tempC` a message says to stop it, its additions alarm and `minutes` run. 100 °C = right at flameout, no cooling.
+  - `pump`: the pump runs (whirlpool), during the cool-down too. `hold`: the heater holds `tempC` during the rest; otherwise it stays off.
+  - Deleting a hopstand moves its additions to flameout.
 - **Iodine test:** a setting, not part of the recipe (off by default). When it is on, the test runs before the mash out.
 - **No mash:** `mash: false` is a boil-only (extract) brew.
 - **Older files** convert when they are loaded:
-  - Version 1 (a separate `mashInTempC`) and version 2 (one `steps` list with `addMalt`/`mashOut` flags) become version 3.
+  - Version 3 has no hopstands and cools to 20 °C.
+  - Version 1 (a separate `mashInTempC`) and version 2 (one `steps` list with `addMalt`/`mashOut` flags) get the version 3 mash layout.
   - The first step becomes the mash in, and the step flagged as mash out becomes the mash out; the others become rests.
   - Without a flagged mash out, a last step at 75 °C or more becomes the mash out. Otherwise a mash out at the last temperature with 0 minutes is added.
 
@@ -108,7 +122,8 @@ The console command `import` accepts a pasted **BeerXML 1.0** file (the export o
 | `RECIPE/NAME`, `BOIL_TIME` | name, boil time |
 | `MASH_STEP`, in order | the first is the mash in; the last one named "…out" (or a last step at 75 °C or more) is the mash out; the others are rests. Times from `STEP_TIME` (0 = no rest). Without a mash out, one is added at the last temperature with 0 minutes; without steps, no mash. The pump is on. |
 | `HOP` used for *Boil* | addition at `TIME`; `AMOUNT` is in kg and becomes g |
-| `HOP` used for *First Wort* / *Aroma* | addition at the start of the boil / at flameout |
+| `HOP` used for *First Wort* | addition at the start of the boil |
+| `HOP` used for *Aroma* | with a `TIME` (steep time): addition at a hopstand. One hopstand is added, as long as the longest steep time, at 80 °C (BeerXML 1.0 has no hopstand temperature; the import note asks to check it). With `TIME` 0: addition at flameout |
 | `MISC` used for *Boil* | addition at `TIME`, with the amount and unit from `DISPLAY_AMOUNT` |
 | dry hops, mash hops, other miscs, fermentables, yeast, water, style, fermentation | not used on brew day; skipped items are listed after the import |
 

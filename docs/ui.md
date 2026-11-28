@@ -11,8 +11,9 @@ Every action goes through `app/controller`, the same action layer used by the fr
 
 ## Layout
 
+- **Start-up:** the MashTouch logo for 1.5 s, then it fades into the home (or brew) screen. Touches are ignored until it is gone.
 - **Top bar** (40 px), from left to right:
-  - Home button and screen title
+  - Home button and screen title (on Home: the logo mark and "MashTouch")
   - Icons for fault (red), fake heating (SIM), heater on and pump on
   - Current temperature
 - **Screen area** (480×280) below it. Changing screen deletes the old one, so a screen keeps no state of its own; everything comes from `controller::status()` and the settings.
@@ -25,7 +26,7 @@ Every action goes through `app/controller`, the same action layer used by the fr
 | Home | Temperature and active recipe (tap it to open Recipes). An *unfinished brew* banner with Resume and Discard. Tiles: Brew (start now or delayed), Manual, Recipes, Sensors, Settings, Tools. While a mode runs, Brew becomes *Back to brew*. |
 | Brew | See below. |
 | Recipes | Stored recipes; the active one is ticked. Tap one to use it, use and edit it, or delete it. New (from the default template), Copy active, Edit active. |
-| Edit recipe | Edits the active recipe; each change is validated and saved at once. Name, a *Mash* switch (off = extract, boil only), then the mash as a timeline: **Mash in** (fixed) → *add malt* → **rests** (any number: name, temperature, rest time, pump mode, move up/down, delete; "+ Add rest") → **Mash out** (fixed; the last rest's temperature with 0 min = no heating) → *remove malt*. Mash in and mash out cannot be deleted or moved. Then the boil time and additions (name, time before the end of the boil, amount, unit, delete). |
+| Edit recipe | Edits the active recipe; each change is validated and saved at once. Name, a *Mash* switch (off = extract, boil only), then the mash as a timeline: **Mash in** (fixed) → *add malt* → **rests** (any number: name, temperature, rest time, pump mode, move up/down, delete; "+ Add rest") → **Mash out** (fixed; the last rest's temperature with 0 min = no heating) → *remove malt*. Mash in and mash out cannot be deleted or moved. Then the boil time and additions (name, when: in the boil with the minutes before its end, or at a hopstand; amount, unit, delete). **After the boil:** hopstands (name, temperature, time, pump, *heater holds the temperature*, delete; "+ Add hopstand / whirlpool") and **Cool to**. |
 | Sensors | Every sensor found or configured, with a live reading. Role (kettle, RIMS, heatsink, aux), calibration offset, name, and forget. Rescan the bus. |
 | Settings | Sections: Heater, Pump, Process, Fan, Safety, Autotune, Outputs (role, number and inverted for OUT1–4 and PWR1–2), Display (°F, brightness, reset to defaults) and Simulator. Fields are a table of setting paths, so they get the same validation as the console's `set`. |
 | Wi‑Fi | Tools > *Wi‑Fi and web UI*, or tap the Wi‑Fi icon in the top bar. The connection state with a QR code: join the setup access point, or open the web UI once connected. **Scan networks** lists the networks found as wide buttons (name, signal as *strong / good / weak*, *secured* or *open*); tap one to enter its password and connect. The current network is marked *connected*. Forget drops the home network and opens the setup access point. |
@@ -59,15 +60,14 @@ Every action goes through `app/controller`, the same action layer used by the fr
   - add malt
   - iodine test
   - remove malt
-  - whirlpool
+  - hopstand: "cool to 80 °C, start the chiller" when the kettle is hotter, otherwise "20 min at 80 °C, start it now?"
   - cooling
   - finished
 
-  The Start button on the front panel answers *yes* to the same prompts. Its skip/stop confirmation appears as a red panel.
+  The Start button on the front panel answers *yes* to the same prompts (after it has given the OK to any open alerts). Its skip/stop confirmation appears as a red panel.
 - **Notices:**
-  - Hop and other additions, a finished countdown and autotune results open a message with OK.
-  - Temperature reached and faults show a short toast.
-  - Shortly before the boil a toast warns of a boil-over (`process.boilWarnC`).
+  - **Alerts** open one message with OK; several collect in it, newest first: hop and other additions, a finished countdown, close to the boil (boil-over watch, `process.boilWarnC`), a reached hopstand temperature ("stop the chiller"), sensor fault, safety cut and autotune results. The OK counts everywhere: an OK here, in the web UI or with the Start button closes the alert on every screen. The Start LED blinks while an alert is open.
+  - "Temperature reached" shows a bright blue toast under the top bar for 4 s.
 - **A kettle that boils below the boil setting** (altitude, sensor offset): when the temperature has stopped rising for 4 minutes in the boil phase, a question offers to start the boil timer. Tapping the timer while a mash step or the boil is still heating offers *Start the timer now* as well.
 
 ### Chart page
@@ -116,4 +116,5 @@ The volume is in Settings > Display.
 
 - Touch targets are at least 48 px high. Values are edited in a popup with −/+ (hold to repeat) and −−/++ (×10). Text uses the on-screen keyboard.
 - Temperatures are stored in °C. With *Fahrenheit* on, every temperature and temperature difference is shown and edited in °F.
+- The logo images are generated into `src/ui/logo_img.c` (RGB565 + alpha) by `tools/logo/make_logo.js`, together with the SVGs in `docs/img/` and the web UI's header mark and tab icon. Change the logo there, never by hand.
 - `kit::on` and `kit::onClick` take C++ lambdas. Anything that deletes widgets from inside an event goes through `kit::later` or `ui::go`.

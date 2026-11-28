@@ -351,7 +351,7 @@ void choose(const char* title, const std::vector<std::string>& options,
   setColor(cancel, dim());
 }
 
-void message(const char* title, const char* text, Fn ok) {
+lv_obj_t* message(const char* title, const char* text, Fn ok) {
   lv_obj_t* bg;
   lv_obj_t* c = popupCard(bg, 420);
   label(c, title, kLarge);
@@ -364,23 +364,36 @@ void message(const char* title, const char* text, Fn ok) {
   });
   lv_obj_set_width(b, LV_PCT(100));
   setColor(b, good());
+  return bg;
 }
 
+// Bright, just under the top bar, so it reads from across the room.
 void toast(const char* text) {
   lv_obj_t* t = lv_label_create(lv_layer_top());
   lv_label_set_text(t, text);
+  lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_max_width(t, 420, 0);
   lv_obj_set_style_text_font(t, kNormal, 0);
-  lv_obj_set_style_bg_color(t, lv_color_hex(0x333A44), 0);
+  lv_obj_set_style_text_color(t, lv_color_white(), 0);
+  lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_bg_color(t, lv_color_hex(0x1E4D8C), 0);
   lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
-  lv_obj_set_style_pad_all(t, 10, 0);
-  lv_obj_set_style_radius(t, 8, 0);
-  lv_obj_align(t, LV_ALIGN_BOTTOM_MID, 0, -70);
-  lv_obj_delete_delayed(t, 2500);
+  lv_obj_set_style_border_color(t, lv_color_hex(0x7FB8FF), 0);
+  lv_obj_set_style_border_width(t, 2, 0);
+  lv_obj_set_style_shadow_width(t, 16, 0);
+  lv_obj_set_style_shadow_color(t, lv_color_black(), 0);
+  lv_obj_set_style_shadow_opa(t, LV_OPA_70, 0);
+  lv_obj_set_style_pad_hor(t, 16, 0);
+  lv_obj_set_style_pad_ver(t, 9, 0);
+  lv_obj_set_style_radius(t, 10, 0);
+  lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 48);
+  lv_obj_delete_delayed(t, 4000);
 }
 
-void closePopups() {
+void closePopups(lv_obj_t* keep) {
   std::vector<lv_obj_t*> all = popups;
-  for (lv_obj_t* p : all) lv_obj_delete(p);
+  for (lv_obj_t* p : all)
+    if (p != keep) lv_obj_delete(p);
 }
 
 }  // namespace kit

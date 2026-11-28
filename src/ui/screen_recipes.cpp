@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Recipe list (use, new, copy, delete) and the editor for the active
-// recipe: mash-in, steps, boil time, additions. Every change is validated
-// and saved at once.
+// recipe: mash-in, steps, boil time, additions, hopstands, cooling target.
+// Every change is validated and saved at once.
 
 #include <stdio.h>
 
@@ -235,11 +235,19 @@ void note(const char* text) {
   lv_obj_set_style_text_color(l, kit::warn(), 0);
 }
 
+// "60 min" for the boil, or the hopstand's name.
+std::string whenText(const Recipe& r, const settings::Addition& a) {
+  if (a.hopstand && a.hopstand <= r.hopstands.size()) return "at " + r.hopstands[a.hopstand - 1].name;
+  return std::to_string(a.atMinutes) + " min";
+}
+
 void additionMenu(int i) {
-  const settings::Addition& a = settings::recipe().additions[i];
-  char b1[48], b2[48], b3[48];
+  const Recipe& rec = settings::recipe();
+  const settings::Addition& a = rec.additions[i];
+  char b1[48], b2[64], b3[48];
   snprintf(b1, sizeof(b1), "Name: %s", a.name.c_str());
-  snprintf(b2, sizeof(b2), "At %u min before the end", a.atMinutes);
+  if (a.hopstand) snprintf(b2, sizeof(b2), "When: %s", whenText(rec, a).c_str());
+  else snprintf(b2, sizeof(b2), "When: boil, %u min before the end", a.atMinutes);
   snprintf(b3, sizeof(b3), "Amount: %g %s", a.amount, a.unit.c_str());
   std::vector<std::string> opts = {b1, b2, b3, "Unit: " + a.unit, LV_SYMBOL_TRASH " Delete"};
   kit::choose(a.name.c_str(), opts, [i](int o) {
@@ -250,10 +258,23 @@ void additionMenu(int i) {
           change([i, n](Recipe& r) { r.additions[i].name = n; });
         });
         break;
-      case 1:
-        editMinutes("Minutes before the end of the boil", 0, 600, ad.atMinutes,
-                    [i](Recipe& r, uint16_t m) { r.additions[i].atMinutes = m; });
+      case 1: {
+        // In the boil (then the minutes), or at the start of a hopstand.
+        std::vector<std::string> when = {"In the boil"};
+        for (const auto& h : settings::recipe().hopstands) when.push_back("At " + h.name);
+        kit::choose("When", when, [i](int w) {
+          if (w > 0) {
+            change([i, w](Recipe& r) { r.additions[i].hopstand = (uint8_t)w; });
+            return;
+          }
+          editMinutes("Minutes before the end of the boil", 0, 600, settings::recipe().additions[i].atMinutes,
+                      [i](Recipe& r, uint16_t m) {
+                        r.additions[i].hopstand = 0;
+                        r.additions[i].atMinutes = m;
+                      });
+        });
         break;
+      }
       case 2:
         kit::editNumber("Amount", ad.amount, 0, 10000, 1, 0, ad.unit.c_str(), [i](float v) {
           change([i, v](Recipe& r) { r.additions[i].amount = v; });
@@ -269,6 +290,49 @@ void additionMenu(int i) {
       case 4:
         kit::confirm(("Delete '" + ad.name + "'?").c_str(), LV_SYMBOL_TRASH " Delete",
                      [i]() { change([i](Recipe& r) { r.additions.erase(r.additions.begin() + i); }); });
+        break;
+    }
+  });
+}
+
+enum class StandAction : uint8_t { Name, Temp, Time, Pump, Hold, Delete };
+
+void hopstandMenu(int i) {
+  const settings::Hopstand& h = settings::recipe().hopstands[i];
+  char t[16], buf[64];
+  fmtTemp(t, sizeof(t), h.tempC);
+  std::vector<std::string> opts;
+  opts.push_back("Name: " + h.name);
+  opts.push_back(std::string("Temperature: ") + t);
+  snprintf(buf, sizeof(buf), "Time: %u min", h.minutes);
+  opts.push_back(buf);
+  opts.push_back(std::string("Pump (whirlpool): ") + (h.pump ? "on" : "off"));
+  opts.push_back(std::string("Heater holds the temperature: ") + (h.hold ? "yes" : "no"));
+  opts.push_back(LV_SYMBOL_TRASH " Delete");
+  kit::choose(h.name.c_str(), opts, [i](int o) {
+    const settings::Hopstand& hs = settings::recipe().hopstands[i];
+    switch ((StandAction)o) {
+      case StandAction::Name:
+        kit::editText("Hopstand name", hs.name, [i](const std::string& n) {
+          change([i, n](Recipe& r) { r.hopstands[i].name = n; });
+        });
+        break;
+      case StandAction::Temp:
+        editTemp("Temperature (cool to it; 100 = at flameout)", hs.tempC,
+                 [i](Recipe& r, float c) { r.hopstands[i].tempC = c; });
+        break;
+      case StandAction::Time:
+        editMinutes("Hopstand time", 0, 600, hs.minutes, [i](Recipe& r, uint16_t m) { r.hopstands[i].minutes = m; });
+        break;
+      case StandAction::Pump:
+        change([i](Recipe& r) { r.hopstands[i].pump = !r.hopstands[i].pump; });
+        break;
+      case StandAction::Hold:
+        change([i](Recipe& r) { r.hopstands[i].hold = !r.hopstands[i].hold; });
+        break;
+      case StandAction::Delete:
+        kit::confirm(("Delete '" + hs.name + "'? Its additions move to the end of the boil.").c_str(),
+                     LV_SYMBOL_TRASH " Delete", [i]() { change([i](Recipe& r) { settings::removeHopstand(r, i); }); });
         break;
     }
   });
@@ -331,8 +395,9 @@ void render() {
   });
   for (size_t i = 0; i < r.additions.size(); i++) {
     const settings::Addition& a = r.additions[i];
-    if (a.amount > 0) snprintf(buf, sizeof(buf), "%u min  %g %s", a.atMinutes, a.amount, a.unit.c_str());
-    else snprintf(buf, sizeof(buf), "%u min", a.atMinutes);
+    std::string when = whenText(r, a);
+    if (a.amount > 0) snprintf(buf, sizeof(buf), "%s  %g %s", when.c_str(), a.amount, a.unit.c_str());
+    else snprintf(buf, sizeof(buf), "%s", when.c_str());
     int idx = (int)i;
     kit::rowValue(list, a.name.c_str(), buf, [idx]() { additionMenu(idx); });
   }
@@ -346,6 +411,26 @@ void render() {
     });
   });
   lv_obj_set_width(addA, LV_PCT(100));
+
+  kit::rowHeader(list, "AFTER THE BOIL");
+  for (size_t i = 0; i < r.hopstands.size(); i++) {
+    const settings::Hopstand& h = r.hopstands[i];
+    fmtTemp(t, sizeof(t), h.tempC);
+    snprintf(buf, sizeof(buf), "%s  %u min%s%s", t, h.minutes, h.pump ? "" : "  pump off", h.hold ? "  hold" : "");
+    std::string label = std::to_string(i + 1) + ". " + h.name;
+    int idx = (int)i;
+    kit::rowValue(list, label.c_str(), buf, [idx]() { hopstandMenu(idx); });
+  }
+  if (r.hopstands.size() < 8) {
+    lv_obj_t* addH = kit::button(list, LV_SYMBOL_PLUS " Add hopstand / whirlpool", []() {
+      change([](Recipe& rr) { rr.hopstands.push_back(settings::newHopstand(rr)); });
+    });
+    lv_obj_set_width(addH, LV_PCT(100));
+  }
+  fmtTemp(t, sizeof(t), r.coolToC);
+  kit::rowValue(list, "Cool to", t, []() {
+    editTemp("Cool to (pitching temperature)", settings::recipe().coolToC, [](Recipe& rr, float c) { rr.coolToC = c; });
+  });
 }
 
 }  // namespace

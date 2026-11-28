@@ -157,6 +157,7 @@ void toIdle() {
 
 void handleEvent(const events::Event& e) {
   using events::Type;
+  if (isAlert(e.type)) st.alertSeq++;
   switch (e.type) {
     case Type::TempReached: audio::play(audio::Sound::TempReached); break;
     case Type::StepDone: audio::play(audio::Sound::StepDone); break;
@@ -166,6 +167,7 @@ void handleEvent(const events::Event& e) {
     case Type::BrewFinished: audio::play(audio::Sound::Finished); break;
     case Type::BoilSoon: audio::play(audio::Sound::BoilSoon); break;
     case Type::BoilStalled: audio::play(audio::Sound::Prompt); break;
+    case Type::HopstandReached: audio::play(audio::Sound::Prompt); break;
     case Type::SensorFault:
     case Type::SafetyCut:
     case Type::AutotuneFailed: audio::play(audio::Sound::Fault); break;
@@ -188,7 +190,8 @@ void handleEvent(const events::Event& e) {
 void handleButtons(uint32_t now) {
   io::Press s = io::takePress(io::Button::Start);
   if (s == io::Press::Short) {
-    if (confirm != Confirm::None || st.prompt != brew::Prompt::None) answer(true);
+    if (alertsOpen()) ackAlerts();  // first OK the alerts, then the prompt
+    else if (confirm != Confirm::None || st.prompt != brew::Prompt::None) answer(true);
     else if (mode == Mode::Idle && resumeOffered) resume();
     else if (mode != Mode::Idle) pauseResume();
   } else if (s == io::Press::Long) {
@@ -213,7 +216,7 @@ void handleButtons(uint32_t now) {
 void updateLeds(uint32_t now) {
   bool blink = (now / 400) % 2;
   bool waiting = confirm != Confirm::None || st.prompt != brew::Prompt::None ||
-                 st.paused || faults;
+                 st.paused || faults || alertsOpen();
   bool startLed = mode != Mode::Idle ? (!waiting || blink) : (resumeOffered && blink);
   io::setLed(io::Button::Start, startLed);
   bool fastBlink = (now / 150) % 2;
@@ -586,6 +589,26 @@ void skip() {
   if (mode == Mode::Auto) process.skip();
 }
 
+void ackAlerts() { st.alertAck = st.alertSeq; }
+bool alertsOpen() { return st.alertAck != st.alertSeq; }
+
+bool isAlert(events::Type t) {
+  using events::Type;
+  switch (t) {
+    case Type::Addition:
+    case Type::TimerDone:
+    case Type::BoilSoon:
+    case Type::HopstandReached:
+    case Type::SensorFault:
+    case Type::SafetyCut:
+    case Type::AutotuneDone:
+    case Type::AutotuneFailed:
+      return true;
+    default:
+      return false;
+  }
+}
+
 void answer(bool yes) {
   if (confirm != Confirm::None) {
     Confirm c = confirm;
@@ -683,6 +706,7 @@ std::string eventText(const events::Event& e) {
     case Type::PromptOpened: return brew::promptName((brew::Prompt)e.arg);
     case Type::StepStarted:
       if ((brew::Phase)e.arg == brew::Phase::Mash) return std::string("Mash: ") + process.stepName();
+      if ((brew::Phase)e.arg == brew::Phase::Hopstand) return std::string("Hopstand: ") + process.stepName();
       return brew::phaseName((brew::Phase)e.arg);
     case Type::TempReached: return "Temperature reached";
     case Type::StepDone: return "Step done";
@@ -690,6 +714,7 @@ std::string eventText(const events::Event& e) {
     case Type::BrewFinished: return "Brew finished";
     case Type::BoilSoon: return "Close to the boil";
     case Type::BoilStalled: return "Temperature stopped rising";
+    case Type::HopstandReached: return "Hopstand temperature reached";
     case Type::SensorFault: return "Sensor fault: heater and pump off";
     case Type::SafetyCut:
       return e.arg & kFaultRunaway ? "Runaway: heating with the heater off" : "Safety cut: heater off";

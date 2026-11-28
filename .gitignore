@@ -4,6 +4,10 @@
 # Generated at build time from web/index.html (tools/embed_web.py)
 src/net/webui_data.h
 
+# Firmware version (tools/version.py): generated header, local build counter
+src/version.h
+.build-number
+
 # PC mock state (may hold Wi-Fi and web passwords)
 tools/mock/data.json
 
@@ -39,3 +43,6 @@ hardware/**/*.zip
 
 # PCB order files (rebuild with node tools/kicad/fab_export.js)
 hardware/backpack/fab/
+
+# Logo generator packages (npm install in tools/logo)
+tools/logo/node_modules/

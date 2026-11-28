@@ -85,10 +85,7 @@ std::vector<Section> sections() {
                 flag("Skip 'remove malt'", "process.skipRemoveMalt"),
                 flag("Heat while removing malt", "process.heatDuringRemoveMalt"),
                 flag("Iodine test before mash out", "process.iodineTest"),
-                num("Iodine test timeout (0 = wait)", "process.iodineTimeoutMin", 0, 120, 1, 0, "min"),
-                choice("Whirlpool", "process.whirlpool", "off\nhot\ncold"),
-                num("Whirlpool time", "process.whirlpoolMin", 1, 60, 1, 0, "min"),
-                temp("Cooling target", "process.coolingTargetC", 5, 40)}});
+                num("Iodine test timeout (0 = wait)", "process.iodineTimeoutMin", 0, 120, 1, 0, "min")}});
   s.push_back({"Sparge",
                {temp("Sparge water", "sparge.tempC", 30, 99),
                 delta("Hysteresis", "sparge.hystC", 5),

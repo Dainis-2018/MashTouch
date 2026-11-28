@@ -5,7 +5,7 @@
 // Automatic brewing process as a non-blocking state machine, adapted from
 // Open ArdBir auto_mode / stage_loop and the phases around them: water
 // check, pump prime, delayed start, mash-in, add malt, mash steps, iodine
-// test, remove malt, boil with addition alarms, whirlpool, cooling.
+// test, remove malt, boil with addition alarms, hopstands, cooling.
 //
 // The process only decides what should happen (setpoint, heater mode, pump
 // mode, prompts). The controller applies it to the hardware.
@@ -28,21 +28,20 @@ enum class Phase : uint8_t {
   IodineTest,
   RemoveMalt,
   Boil,
-  HotWhirlpool,
+  Hopstand,  // step() = hopstand index
   Cooling,
-  ColdWhirlpool,
   Finished,
 };
 
 // Questions waiting for the user. Yes = continue. No = stop the brew for
-// WaterAdded/AddMalt/RemoveMalt, skip that part for whirlpool/cooling.
+// WaterAdded/AddMalt/RemoveMalt, skip that part for hopstand/cooling.
 enum class Prompt : uint8_t {
   None,
   WaterAdded,
   AddMalt,
   IodineTest,  // yes = conversion complete; the test also ends on its timeout
   RemoveMalt,
-  StartWhirlpool,
+  StartHopstand,  // then cool to its temperature if the kettle is hotter
   StartCooling,
   Finished,
 };
@@ -75,7 +74,7 @@ class Process {
   void skip();
   void answer(bool yes);
 
-  // Adjust the current step: temperature (mash, boil, cooling target) and
+  // Adjust the current step: temperature (mash, boil, hopstand, cooling target) and
   // remaining minutes (anything with a countdown).
   void setStepTemp(float c);
   void setRemainingMin(uint16_t min);
@@ -91,6 +90,7 @@ class Process {
   Prompt prompt() const { return prompt_; }
   int step() const { return step_; }
   // Mash sequence: step 0 = mash in, 1..n = rests, last = mash out.
+  // In the hopstand phase, step() is the hopstand index.
   int stepCount() const { return (int)seq_.size(); }
   bool isMashIn(int i) const { return i == 0 && !seq_.empty(); }
   bool isMashOut(int i) const { return i > 0 && i == (int)seq_.size() - 1; }
@@ -114,7 +114,8 @@ class Process {
   void afterMash();
   void afterRemoveMalt();
   void afterBoil();
-  void afterCooling();
+  void startHopstand(int i);
+  void fireAdditions(int hopstand);  // all not fired yet: 0 = boil, n = hopstand n
   void checkAdditions();
   void setPrompt(Prompt p);
 
@@ -124,6 +125,7 @@ class Process {
   bool autoPrime_ = true;
   bool pumpInBoil_ = false;
   bool pumpCooling_ = false;
+  bool standCooling_ = false;  // the kettle had to be cooled to the hopstand temperature
   uint8_t mashPowerPct_ = 100;
   uint16_t delayMin_ = 0;
 

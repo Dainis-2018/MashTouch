@@ -17,7 +17,8 @@
 namespace storage {
 
 constexpr int kSettingsVersion = 1;
-constexpr int kRecipeVersion = 3;  // 3: mashIn, rests, mashOut (2: one steps list)
+// 4: hopstands, coolToC, addition.hopstand; 3: mashIn, rests, mashOut; 2: one steps list
+constexpr int kRecipeVersion = 4;
 
 void toJson(const settings::Settings& s, JsonObject out);
 void fromJson(JsonObjectConst in, settings::Settings& s);

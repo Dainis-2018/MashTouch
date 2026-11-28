@@ -51,9 +51,9 @@ lv_obj_t* overlay;
 int shownPrompt;      // brew::Prompt, or 100 + controller::Confirm
 
 // Step strip (automatic mode): Mash in > +malt > rests > Mash out > -malt >
-// Boil > Cool. Keys identify a chip; the current one is highlighted.
+// Boil > hopstands > Cool. Keys identify a chip; the current one is highlighted.
 enum ChipKey { kChipStep = 1000, kChipMaltIn = 2000, kChipMaltOut = 2001, kChipBoil = 3000, kChipCool = 3001,
-               kChipAfterAll = 9999 };
+               kChipStand = 4000, kChipAfterAll = 9999 };
 struct Chip {
   lv_obj_t* obj;
   int key;
@@ -103,6 +103,7 @@ void buildStrip(lv_obj_t* strip) {
     addChip(strip, "-malt", kChipMaltOut, true);
   }
   if (r.boilMinutes) addChip(strip, "Boil", kChipBoil, false);
+  for (size_t i = 0; i < r.hopstands.size(); i++) addChip(strip, r.hopstands[i].name, kChipStand + (int)i, false);
   addChip(strip, "Cool", kChipCool, false);
 }
 
@@ -114,9 +115,8 @@ int currentChipKey(const controller::Status& st) {
     case Phase::IodineTest: return kChipStep + st.stepCount - 1;
     case Phase::RemoveMalt: return kChipMaltOut;
     case Phase::Boil: return kChipBoil;
-    case Phase::HotWhirlpool:
-    case Phase::Cooling:
-    case Phase::ColdWhirlpool: return kChipCool;
+    case Phase::Hopstand: return kChipStand + st.step;
+    case Phase::Cooling: return kChipCool;
     case Phase::Finished: return kChipAfterAll;
     default: return -1;  // water check, prime, delayed start: before the first
   }
@@ -217,7 +217,22 @@ PromptText promptText(::brew::Prompt p) {
     case Prompt::AddMalt: return {"Strike temperature reached.\nAdd the grain and stir, then confirm.", LV_SYMBOL_OK " Grain is in", "Stop"};
     case Prompt::IodineTest: return {"Iodine test: is the conversion complete?", LV_SYMBOL_OK " Yes", "Not yet"};
     case Prompt::RemoveMalt: return {"Mash finished. Lift the bag or malt\npipe out, then confirm. Heating to\nthe boil starts at once.", LV_SYMBOL_OK " Bag is out", "Stop"};
-    case Prompt::StartWhirlpool: return {"Start the whirlpool?", LV_SYMBOL_OK " Start", "Skip"};
+    case Prompt::StartHopstand: {
+      // Cool down to it first, or start it at once.
+      static char text[128];
+      const controller::Status& st = controller::status();
+      const auto& stands = controller::brewRecipe().hopstands;
+      if (st.step < 0 || st.step >= (int)stands.size()) return {"Start the hopstand?", LV_SYMBOL_OK " Start", "Skip"};
+      const settings::Hopstand& h = stands[st.step];
+      char t[16];
+      fmtTemp(t, sizeof(t), h.tempC);
+      if (st.tempOk && st.tempC > h.tempC + 0.5f) {
+        snprintf(text, sizeof(text), "%s: cool to %s.\nStart the chiller, then confirm.", h.name.c_str(), t);
+        return {text, LV_SYMBOL_OK " Chiller on", "Skip"};
+      }
+      snprintf(text, sizeof(text), "%s: %u min at %s.\nStart it now?", h.name.c_str(), h.minutes, t);
+      return {text, LV_SYMBOL_OK " Start", "Skip"};
+    }
     case Prompt::StartCooling: return {"Boil finished, heater off.\nStart the chiller, then confirm.", LV_SYMBOL_OK " Cooling", "Skip"};
     case Prompt::Finished: return {"Brew finished.", LV_SYMBOL_OK " OK", nullptr};
     default: return {"", "", nullptr};
@@ -310,6 +325,7 @@ void infoText(char* buf, size_t n, const controller::Status& st) {
   } else if (st.mode == Mode::Auto && st.phase == ::brew::Phase::Boil) {
     const auto& adds = controller::brewRecipe().additions;
     int next = st.lastAddition + 1;
+    while (next < (int)adds.size() && adds[next].hopstand) next++;  // hopstand additions come later
     if (next < (int)adds.size()) snprintf(buf, n, "Next: %s\nat %u min", adds[next].name.c_str(), adds[next].atMinutes);
   } else if (st.mode == Mode::Auto && st.phase == ::brew::Phase::Mash) {
     if (st.step == 0) snprintf(buf, n, "Then: add malt");

@@ -87,8 +87,9 @@ bool selfTest(std::string& report) {
       c.check(a[0].atMinutes == 60 && a[0].name == "Magnum (first wort)", "first wort at boil start");
       c.check(a[1].atMinutes == 15 && near(a[1].amount, 11) && a[1].unit == "g", "boil hop 11 g at 15 min");
       c.check(a[2].atMinutes == 10 && near(a[2].amount, 5) && a[2].unit == "g", "boil misc from DISPLAY_AMOUNT");
-      c.check(a[3].atMinutes == 0 && a[3].name == "Citra (aroma)", "aroma hop at flameout");
+      c.check(a[3].hopstand == 1 && a[3].name == "Citra", "aroma hop at the hopstand");
     }
+    c.check(rec.hopstands.size() == 1 && rec.hopstands[0].minutes == 20, "aroma steep time: hopstand 20 min");
     c.check(!r.notes.empty() && r.notes[0].find("Galaxy") != std::string::npos &&
                 r.notes[0].find("Vanilla") != std::string::npos,
             "skipped items listed in the notes");

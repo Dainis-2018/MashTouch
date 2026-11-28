@@ -8,11 +8,16 @@
 #include <lvgl.h>
 #include <stdio.h>
 
+#include <string>
+#include <utility>
+#include <vector>
+
 #include "app/controller.h"
 #include "bringup.h"
 #include "core/settings.h"
 #include "hal/display.h"
 #include "kit.h"
+#include "logo.h"
 #include "net/wifi.h"
 #include "screens.h"
 
@@ -21,7 +26,9 @@ namespace {
 
 constexpr int kTopBarH = 40;
 constexpr uint32_t kRefreshMs = 250;
+constexpr uint32_t kSplashMs = 1500;  // start-up logo, then a fade
 
+lv_obj_t* logoMark;
 lv_obj_t* titleLabel;
 lv_obj_t* statusLabel;
 lv_obj_t* faultIcon;
@@ -36,14 +43,18 @@ Screen cur = Screen::Home;
 Screen pending = Screen::Home;
 bool goQueued = false;
 controller::Mode lastMode = controller::Mode::Idle;
+lv_obj_t* alertBox = nullptr;  // open alerts (see showAlert)
+void closeAlerts();
 
 
 void build(Screen s) {
-  kit::closePopups();
+  kit::closePopups(alertBox);  // alerts stay until they get an OK
   if (root) lv_obj_delete(root);
   root = kit::box(content);
   lv_obj_set_size(root, LV_PCT(100), LV_PCT(100));
   cur = s;
+  if (s == Screen::Home) lv_obj_remove_flag(logoMark, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(logoMark, LV_OBJ_FLAG_HIDDEN);
   switch (s) {
     case Screen::Home: setTitle("MashTouch"); home::create(root); break;
     case Screen::Brew: setTitle("Brew"); brew::create(root); break;
@@ -100,7 +111,37 @@ void tick(lv_timer_t*) {
     lastMode = st.mode;
   }
   updateTopBar(st);
+  if (alertBox && !controller::alertsOpen()) closeAlerts();  // OK given elsewhere
   if (!goQueued) updateScreen();
+}
+
+// Open alerts in one message, newest first. It closes when the alerts are
+// acknowledged here, in the web UI or with the Start button.
+std::vector<std::pair<std::string, std::string>> alertLines;  // title, text
+
+void closeAlerts() {
+  if (alertBox) lv_obj_delete(alertBox);
+  alertBox = nullptr;
+  alertLines.clear();
+}
+
+void showAlert(const std::string& title, const std::string& text) {
+  alertLines.insert(alertLines.begin(), std::make_pair(title, text));
+  if (alertBox) lv_obj_delete(alertBox);
+  std::string body;
+  std::string head = alertLines.size() == 1 ? title : std::to_string(alertLines.size()) + " alerts";
+  for (size_t i = 0; i < alertLines.size(); i++) {
+    if (i) body += "\n\n";
+    body += alertLines.size() == 1 ? alertLines[i].second : alertLines[i].first + ": " + alertLines[i].second;
+  }
+  alertBox = kit::message(head.c_str(), body.c_str(), []() {
+    alertLines.clear();
+    controller::ackAlerts();
+  });
+  // However it closes (OK, closeAlerts), forget the pointer.
+  lv_obj_add_event_cb(alertBox, [](lv_event_t* ev) {
+    if (lv_event_get_target(ev) == alertBox) alertBox = nullptr;
+  }, LV_EVENT_DELETE, nullptr);
 }
 
 void onEvent(const events::Event& e) {
@@ -108,17 +149,18 @@ void onEvent(const events::Event& e) {
   char buf[96];
   switch (e.type) {
     case Type::Addition: {
-      const auto& adds = settings::recipe().additions;
+      const auto& adds = controller::brewRecipe().additions;
       if (e.arg < 0 || e.arg >= (int)adds.size()) break;
       const auto& a = adds[e.arg];
-      if (a.amount > 0) snprintf(buf, sizeof(buf), "%s\n%g %s", a.name.c_str(), a.amount, a.unit.c_str());
+      if (a.amount > 0) snprintf(buf, sizeof(buf), "%s %g %s", a.name.c_str(), a.amount, a.unit.c_str());
       else snprintf(buf, sizeof(buf), "%s", a.name.c_str());
-      kit::message("Add now", buf);
+      showAlert("Add now", buf);
       break;
     }
-    case Type::TimerDone: kit::message("Timer", "The countdown has finished."); break;
+    case Type::TimerDone: showAlert("Timer", "The countdown has finished."); break;
     case Type::TempReached: kit::toast("Temperature reached"); break;
-    case Type::BoilSoon: kit::toast(LV_SYMBOL_WARNING " Close to the boil: watch for a boil-over"); break;
+    case Type::HopstandReached: showAlert("Hopstand", "Temperature reached: stop the chiller."); break;
+    case Type::BoilSoon: showAlert("Close to the boil", "Watch for a boil-over."); break;
     case Type::BoilStalled: {
       char t[16];
       fmtTemp(t, sizeof(t), controller::status().tempC);
@@ -129,12 +171,12 @@ void onEvent(const events::Event& e) {
     case Type::AutotuneDone: {
       const auto& h = settings::current().heater;
       snprintf(buf, sizeof(buf), "New PID gains (saved):\nkp %.2f  ki %.4f  kd %.1f", h.kp, h.ki, h.kd);
-      kit::message("Autotune done", buf);
+      showAlert("Autotune done", buf);
       break;
     }
-    case Type::AutotuneFailed: kit::message("Autotune", "Autotune did not finish (timeout or fault)."); break;
-    case Type::SensorFault: kit::toast(LV_SYMBOL_WARNING " Sensor fault: heater and pump off"); break;
-    case Type::SafetyCut: kit::toast(LV_SYMBOL_WARNING " Safety cut: heater off"); break;
+    case Type::AutotuneFailed: showAlert("Autotune", "Autotune did not finish (timeout or fault)."); break;
+    case Type::SensorFault: showAlert(LV_SYMBOL_WARNING " Sensor fault", "The heater and pump are off."); break;
+    case Type::SafetyCut: showAlert(LV_SYMBOL_WARNING " Safety cut", "The heater is off."); break;
     default: break;
   }
 }
@@ -162,6 +204,8 @@ void begin() {
   lv_obj_t* home = kit::button(bar, LV_SYMBOL_HOME, []() { go(Screen::Home); });
   lv_obj_set_size(home, 56, kTopBarH);
   lv_obj_set_style_radius(home, 0, 0);
+  logoMark = lv_image_create(bar);
+  lv_image_set_src(logoMark, &mt_logo_mark);
   titleLabel = kit::label(bar, "", kit::kNormal);
   lv_obj_set_flex_grow(titleLabel, 1);
   faultIcon = icon(bar, kit::bad());
@@ -182,6 +226,19 @@ void begin() {
   controller::addEventListener(onEvent);
   build(controller::status().mode == controller::Mode::Idle ? Screen::Home : Screen::Brew);
   lv_timer_create(tick, kRefreshMs, nullptr);
+
+  // Start-up logo over everything; it also swallows touches until it is gone.
+  lv_obj_t* splash = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(splash);
+  lv_obj_set_size(splash, LV_PCT(100), LV_PCT(100));
+  lv_obj_set_style_bg_color(splash, lv_color_hex(0x111418), 0);
+  lv_obj_set_style_bg_opa(splash, LV_OPA_COVER, 0);
+  lv_obj_add_flag(splash, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_t* logo = lv_image_create(splash);
+  lv_image_set_src(logo, &mt_logo_wide);
+  lv_obj_center(logo);
+  lv_obj_fade_out(splash, 400, kSplashMs);
+  lv_obj_delete_delayed(splash, kSplashMs + 450);
 }
 
 void go(Screen s) {

@@ -1,0 +1,13 @@
+{
+  "name": "mashtouch-logo",
+  "private": true,
+  "description": "Generates the MashTouch logo files (see make_logo.js)",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "build": "node make_logo.js"
+  },
+  "dependencies": {
+    "@fontsource/outfit": "5.0.13",
+    "opentype.js": "1.3.4"
+  }
+}

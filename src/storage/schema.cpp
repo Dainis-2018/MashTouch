@@ -39,9 +39,6 @@ const Name<RtdType> kRtdTypes[] = {
 const Name<PumpMode> kPumpModes[] = {
     {PumpMode::Off, "off"}, {PumpMode::On, "on"}, {PumpMode::Cycle, "cycle"},
 };
-const Name<Whirlpool> kWhirlpool[] = {
-    {Whirlpool::Off, "off"}, {Whirlpool::Hot, "hot"}, {Whirlpool::Cold, "cold"},
-};
 const Name<LevelMode> kLevelModes[] = {
     {LevelMode::Ignore, "ignore"},
     {LevelMode::RequireClosed, "closed"},
@@ -225,9 +222,6 @@ void visitProcess(V& v, settings::Process& p) {
   v.field("heatDuringRemoveMalt", p.heatDuringRemoveMalt);
   v.field("iodineTest", p.iodineTest);
   v.field("iodineTimeoutMin", p.iodineTimeoutMin);
-  v.enumField("whirlpool", p.whirlpool, kWhirlpool);
-  v.field("whirlpoolMin", p.whirlpoolMin);
-  v.field("coolingTargetC", p.coolingTargetC);
   v.field("boilWarnC", p.boilWarnC);
 }
 
@@ -325,8 +319,18 @@ template <class V>
 void visitAddition(V& v, Addition& a) {
   v.field("name", a.name);
   v.field("atMinutes", a.atMinutes);
+  v.field("hopstand", a.hopstand);
   v.field("amount", a.amount);
   v.field("unit", a.unit);
+}
+
+template <class V>
+void visitHopstand(V& v, Hopstand& h) {
+  v.field("name", h.name);
+  v.field("tempC", h.tempC);
+  v.field("minutes", h.minutes);
+  v.field("pump", h.pump);
+  v.field("hold", h.hold);
 }
 
 template <class V>
@@ -341,6 +345,8 @@ void visitRecipe(V& v, Recipe& r) {
   v.field("spargeTempC", r.spargeTempC);
   v.field("boilMinutes", r.boilMinutes);
   v.list("additions", r.additions, &visitAddition<V>);
+  v.list("hopstands", r.hopstands, &visitHopstand<V>);
+  v.field("coolToC", r.coolToC);
 }
 
 std::vector<std::string> splitPath(const char* path) {
@@ -465,6 +471,32 @@ bool validate(Recipe& r, std::string& err) {
   }
   if (r.additions.size() > 32) {
     err = "more than 32 additions";
+    return false;
+  }
+  if (r.hopstands.size() > 8) {
+    err = "more than 8 hopstands";
+    return false;
+  }
+  for (size_t i = 0; i < r.hopstands.size(); i++) {
+    Hopstand& h = r.hopstands[i];
+    if (h.name.empty()) h.name = "Hopstand " + std::to_string(i + 1);
+    if (h.tempC < 1 || h.tempC > 100) {
+      err = h.name + ": temperature must be 1..100 C";
+      return false;
+    }
+    if (h.minutes > 600) {
+      err = h.name + ": more than 10 h";
+      return false;
+    }
+  }
+  for (const Addition& a : r.additions) {
+    if (a.hopstand > r.hopstands.size()) {
+      err = a.name + ": hopstand " + std::to_string(a.hopstand) + " does not exist";
+      return false;
+    }
+  }
+  if (r.coolToC < 1 || r.coolToC > 99) {
+    err = "cooling target must be 1..99 C";
     return false;
   }
   return true;

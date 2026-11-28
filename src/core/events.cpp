@@ -38,6 +38,7 @@ const char* name(Type t) {
     case Type::BrewFinished: return "brew-finished";
     case Type::BoilSoon: return "boil-soon";
     case Type::BoilStalled: return "boil-stalled";
+    case Type::HopstandReached: return "hopstand-reached";
     case Type::SensorFault: return "sensor-fault";
     case Type::SafetyCut: return "safety-cut";
     case Type::AutotuneDone: return "autotune-done";

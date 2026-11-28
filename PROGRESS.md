@@ -53,7 +53,8 @@ Serial console (`help`), PC mock and docs exist for all of it.
 
 **Storage and formats**
 - JSON only. BeerXML is an import format, converted once.
-- Recipe format v3 (`mashIn`, `rests`, `mashOut`, `spargeTempC`); v1 and v2 files convert on load.
+- **After the boil:** hopstands in order (temperature, time, pump, optional heater hold; the brewer chills down to each), additions at a hopstand, then cooling to the recipe's `coolToC`.
+- Recipe format v4 (`mashIn`, `rests`, `mashOut`, `spargeTempC`, `hopstands`, `coolToC`); older files convert on load.
 - Brew logs are JSON lines in `/logs/NNNN.jsonl`, appended during the brew; the newest 30 are kept.
 - Files are written atomically (temp file, then rename).
 

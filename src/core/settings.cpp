@@ -78,6 +78,26 @@ void arrangeMash(Recipe& r, std::vector<MashStep> steps, int mashOutIndex) {
   if (r.mashOut.name.empty()) r.mashOut.name = "Mash out";
 }
 
+Hopstand newHopstand(const Recipe& r) {
+  Hopstand h;
+  h.name = r.hopstands.empty() ? "Hopstand" : "Hopstand " + std::to_string(r.hopstands.size() + 1);
+  if (!r.hopstands.empty()) h.tempC = r.hopstands.back().tempC;
+  return h;
+}
+
+void removeHopstand(Recipe& r, int i) {
+  if (i < 0 || i >= (int)r.hopstands.size()) return;
+  r.hopstands.erase(r.hopstands.begin() + i);
+  for (Addition& a : r.additions) {
+    if (a.hopstand == i + 1) {
+      a.hopstand = 0;
+      a.atMinutes = 0;
+    } else if (a.hopstand > i + 1) {
+      a.hopstand--;
+    }
+  }
+}
+
 Recipe defaultRecipe() {
   Recipe r;
   r.name = "Single infusion";

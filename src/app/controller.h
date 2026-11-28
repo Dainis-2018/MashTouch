@@ -77,6 +77,12 @@ struct Status {
   uint32_t elapsedMs = 0;
   int lastAddition = -1;
 
+  // Alerts that need an OK (additions, timer, hopstand reached, faults...).
+  // Every screen shows them until alertAck reaches alertSeq; an OK on any
+  // of them (touch, web, the Start button) clears them everywhere.
+  uint16_t alertSeq = 0;
+  uint16_t alertAck = 0;
+
   // Manual mode
   bool manualHeater = false;
   bool manualPump = false;
@@ -116,6 +122,11 @@ void pauseResume();
 void skip();
 // Answers the open prompt, or the skip/stop confirmation if one is open.
 void answer(bool yes);
+// OK on the open alerts (on every screen).
+void ackAlerts();
+bool alertsOpen();
+// True for event types that open an alert.
+bool isAlert(events::Type t);
 // Long press on Start: open the confirmation, or switch it Skip -> Stop.
 void requestSkipOrStop();
 void pumpToggle();
