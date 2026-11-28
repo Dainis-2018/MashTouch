@@ -17,5 +17,6 @@ All `.py` files run with KiCad's own Python (`C:\Program Files\KiCad\10.0\bin\py
 | 8 | `zones.py`, `finish.py`, `solid.py`, `islands.py` | GND pour on both layers, drop one-sided vias, 2.5 mm stitching grid, solid connection for JP2/JP3/J8 GND pins, join leftover pour islands |
 | – | `lee.py`, `join_pour.py` | small grid maze router and straight-link search, to join a stray pour island to the main ground (diagnosis aids) |
 | 9 | `trim.py`, then `islands.py` | remove the free-standing stitching vias again (keeps pad fan-out and the buck area), then add back only the vias needed to join pour islands. 310 → 75 GND vias |
+| 10 | `move_j5.py board` | (2026‑11‑28) opens the notch over the panel's U.FL socket, moves J5 and D17 to the top-right corner and re-routes the level input; names the UART nets after the panel (J8.25 TX, J8.27 RX). Runs on the routed board and can be run again |
 
 Freerouting is deterministic: the same input gives the same result, so improve the input (placement, hand routes) rather than rerunning.

@@ -533,7 +533,7 @@
 			(pin passive line
 				(at -2.54 -33.02 0)
 				(length 2.54)
-				(name "RXD(44)"
+				(name "TXD(43)"
 					(effects
 						(font
 							(size 1 1))))
@@ -544,7 +544,7 @@
 			(pin passive line
 				(at -2.54 -35.56 0)
 				(length 2.54)
-				(name "TXD(43)"
+				(name "RXD(44)"
 					(effects
 						(font
 							(size 1 1))))
@@ -2340,7 +2340,7 @@
 			(pin passive line
 				(at 2.54 2.54 270)
 				(length 2.54)
-				(name "RX"
+				(name "TX"
 					(effects
 						(font
 							(size 1 1))))
@@ -2351,7 +2351,7 @@
 			(pin passive line
 				(at 5.08 2.54 270)
 				(length 2.54)
-				(name "TX"
+				(name "RX"
 					(effects
 						(font
 							(size 1 1))))

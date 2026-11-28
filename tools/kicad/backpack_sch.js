@@ -59,8 +59,8 @@ row('J8: male 2x16 2.54 mm into the panel\'s SMD socket');
 part('Connector_Generic:Conn_02x16_Odd_Even', 'J8 panel', 'backpack:PinHeader_2x16_P2.54mm_Vertical_Bottom', {
   1: 'NC', 2: '+5V', 3: 'GND', 4: 'GND', 5: 'PWR2', 6: 'NC', 7: 'OUT1', 8: 'NC', 9: 'OUT2', 10: 'SPI_SCK',
   11: 'OUT3', 12: 'SPI_MOSI', 13: 'OUT4', 14: 'SPI_MISO', 15: 'PWR1', 16: 'ONEWIRE', 17: 'GPIO45', 18: 'LEVEL',
-  19: 'GPIO46', 20: 'ESP_BOOT', 21: 'RTD_CS1', 22: 'ESP_RST', 23: 'RTD_CS2', 24: 'NC', 25: 'UART_RX',
-  26: 'I2C_SCL', 27: 'UART_TX', 28: 'I2C_SDA', 29: 'GND', 30: 'GND', 31: '+3V3', 32: '+3V3'},
+  19: 'GPIO46', 20: 'ESP_BOOT', 21: 'RTD_CS1', 22: 'ESP_RST', 23: 'RTD_CS2', 24: 'NC', 25: 'UART_TX',
+  26: 'I2C_SCL', 27: 'UART_RX', 28: 'I2C_SDA', 29: 'GND', 30: 'GND', 31: '+3V3', 32: '+3V3'},
   {ref: 'J8', mpn: '2x16 2.54 mm male header, short mating pins (<= 4.5 mm), 2.5 mm body', note: 'fitted on the bottom (panel) side'});
 row('Decoupling at J8');
 C('10u 10V', '+3V3', 'GND', 'Capacitor_SMD:C_0805_2012Metric', {mpn: 'X5R 10 uF 10 V 0805'});
@@ -69,7 +69,7 @@ C('22u 10V', '+5V', 'GND', 'Capacitor_SMD:C_1206_3216Metric', {mpn: 'X5R 22 uF 2
 FLAG('+3V3');
 row('UART debug header (optional) and test points');
 part('Connector_Generic:Conn_01x03', 'UART', 'Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical',
-  {1: 'GND', 2: 'UART_TX', 3: 'UART_RX'}, {ref: 'J9', note: 'pin 2 = ESP TX (GPIO43), pin 3 = ESP RX (GPIO44); optional'});
+  {1: 'GND', 2: 'UART_RX', 3: 'UART_TX'}, {ref: 'J9', note: 'pin 2 = ESP RX (GPIO44), pin 3 = ESP TX (GPIO43); optional'});
 for (const n of ['+12V', '+5V', '+3V3', 'GND', 'GPIO45', 'GPIO46', 'ESP_BOOT', 'ESP_RST']) TP(n);
 row('Mounting holes (M2, on the panel\'s 4 mm SMT standoffs)');
 for (let i = 0; i < 4; i++) part('Mechanical:MountingHole', 'M2', 'MountingHole:MountingHole_2.2mm_M2', {}, {mpn: '-'});

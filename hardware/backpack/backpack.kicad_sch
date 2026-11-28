@@ -1879,7 +1879,7 @@
 				(pin passive line
 					(at -2.54 -33.02 0)
 					(length 2.54)
-					(name "RXD(44)"
+					(name "TXD(43)"
 						(effects
 							(font
 								(size 1 1))))
@@ -1890,7 +1890,7 @@
 				(pin passive line
 					(at -2.54 -35.56 0)
 					(length 2.54)
-					(name "TXD(43)"
+					(name "RXD(44)"
 						(effects
 							(font
 								(size 1 1))))
@@ -4029,7 +4029,7 @@
 				(pin passive line
 					(at 2.54 2.54 270)
 					(length 2.54)
-					(name "RX"
+					(name "TX"
 						(effects
 							(font
 								(size 1 1))))
@@ -4040,7 +4040,7 @@
 				(pin passive line
 					(at 5.08 2.54 270)
 					(length 2.54)
-					(name "TX"
+					(name "RX"
 						(effects
 							(font
 								(size 1 1))))
@@ -7177,7 +7177,7 @@
 			(effects
 				(font
 					(size 1 1))))
-		(property "Value" "yellow"
+		(property "Value" "red"
 			(at 128.27 87.1855 0)
 			(effects
 				(font
@@ -7567,7 +7567,7 @@
 			(effects
 				(font
 					(size 1 1))))
-		(property "Value" "yellow"
+		(property "Value" "red"
 			(at 128.27 106.2355 0)
 			(effects
 				(font
@@ -7957,7 +7957,7 @@
 			(effects
 				(font
 					(size 1 1))))
-		(property "Value" "yellow"
+		(property "Value" "red"
 			(at 128.27 125.2855 0)
 			(effects
 				(font
@@ -8347,7 +8347,7 @@
 			(effects
 				(font
 					(size 1 1))))
-		(property "Value" "yellow"
+		(property "Value" "red"
 			(at 128.27 144.3355 0)
 			(effects
 				(font
@@ -9041,7 +9041,7 @@
 			(effects
 				(font
 					(size 1 1))))
-		(property "Value" "yellow"
+		(property "Value" "red"
 			(at 128.27 167.1955 0)
 			(effects
 				(font
@@ -9735,7 +9735,7 @@
 			(effects
 				(font
 					(size 1 1))))
-		(property "Value" "yellow"
+		(property "Value" "red"
 			(at 128.27 191.3255 0)
 			(effects
 				(font
@@ -11517,7 +11517,7 @@
 				(font
 					(size 1.27 1.27))
 				(hide yes)))
-		(property "Note" "pin 2 = ESP TX (GPIO43), pin 3 = ESP RX (GPIO44); optional"
+		(property "Note" "pin 2 = ESP RX (GPIO44), pin 3 = ESP TX (GPIO43); optional"
 			(at 140.97 129.54 0)
 			(effects
 				(font
@@ -14094,7 +14094,7 @@
 			(effects
 				(font
 					(size 1 1))))
-		(property "Value" "22u 10V"
+		(property "Value" "22u"
 			(at 67.6974 210.2485 0)
 			(effects
 				(font
@@ -15666,7 +15666,7 @@
 				(size 0.9 0.9))
 			(justify left bottom))
 		(uuid "f1ccb72e-482c-4b0e-aff4-ddc3f4e99f2a"))
-	(label "UART_RX"
+	(label "UART_TX"
 		(at 144.78 114.3 0)
 		(fields_autoplaced yes)
 		(effects
@@ -15674,7 +15674,7 @@
 				(size 0.9 0.9))
 			(justify left bottom))
 		(uuid "f17bd547-5fe8-48a4-b09b-ab0cfe1603a3"))
-	(label "UART_TX"
+	(label "UART_RX"
 		(at 146.05 116.84 0)
 		(fields_autoplaced yes)
 		(effects

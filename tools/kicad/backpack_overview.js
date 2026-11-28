@@ -88,8 +88,8 @@ const J8X = 1020, J8Y = 480;
   const names = {
     1: 'BAT', 2: '5V', 3: 'GND', 4: 'GND', 5: 'GPIO21', 6: 'D− (19)', 7: 'GPIO38', 8: 'D+ (20)', 9: 'GPIO39', 10: 'GPIO11 SCK',
     11: 'GPIO40', 12: 'GPIO10 MOSI', 13: 'GPIO41', 14: 'GPIO9 MISO', 15: 'GPIO42', 16: 'GPIO17 1-Wire', 17: 'GPIO45', 18: 'GPIO18 level',
-    19: 'GPIO46', 20: 'BOOT (IO0)', 21: 'GPIO47 CS1', 22: 'RST (EN)', 23: 'GPIO48 CS2', 24: 'PWR', 25: 'RXD (44)', 26: 'SCL (7)',
-    27: 'TXD (43)', 28: 'SDA (8)', 29: 'GND', 30: 'GND', 31: '3V3', 32: '3V3'};
+    19: 'GPIO46', 20: 'BOOT (IO0)', 21: 'GPIO47 CS1', 22: 'RST (EN)', 23: 'GPIO48 CS2', 24: 'PWR', 25: 'TXD (43)', 26: 'SCL (7)',
+    27: 'RXD (44)', 28: 'SDA (8)', 29: 'GND', 30: 'GND', 31: '3V3', 32: '3V3'};
   const left = [], right = [];
   for (let n = 1; n <= 32; n++) (n % 2 ? left : right).push({n: String(n), name: names[n]});
   ic('J8', 'to the panel (2×16, 2.54 mm)', J8X, J8Y, 160, left, right);
@@ -273,9 +273,9 @@ text(1320, 388, 'SPI', {cls: 'note', anchor: 'middle', sheet: true});
 {
   // pins pointing up from a box below J8
   const ye = 840;
-  conn('J9', 'UART (optional)', ye, 'u', [{n: '3', label: 'RX', x: 930}, {n: '2', label: 'TX', x: 950}, {n: '1', label: 'GND', x: 970}]);
-  w('UART_RX', J(25), [930, J(25)[1]], P('J9', '3'));
-  w('UART_TX', J(27), [950, J(27)[1]], P('J9', '2'));
+  conn('J9', 'UART (optional)', ye, 'u', [{n: '3', label: 'TX', x: 930}, {n: '2', label: 'RX', x: 950}, {n: '1', label: 'GND', x: 970}]);
+  w('UART_TX', J(25), [930, J(25)[1]], P('J9', '3'));
+  w('UART_RX', J(27), [950, J(27)[1]], P('J9', '2'));
   w('GND', P('J9', '1'), [970, ye - 20], [990, ye - 20]);
   pwr('GND', 990, ye - 20);
 }
