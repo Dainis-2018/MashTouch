@@ -4,7 +4,7 @@
 //
 // Ties the brewing core to the hardware: reads sensors, runs the active
 // mode (automatic, manual, autotune), enforces the safety rules, drives
-// heater/pump/fan outputs, LED rings and buzzer.
+// heater/pump/fan outputs, LED rings and event sounds.
 //
 // The action functions below are the single action layer shared by the
 // front buttons, the touch UI, the serial console and (later) the web API.

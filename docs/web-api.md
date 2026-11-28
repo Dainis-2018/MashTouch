@@ -38,7 +38,7 @@ One page embedded in the firmware: `web/index.html`, gzipped into `src/net/webui
 
 Dialogs replace the browser's `prompt()`/`confirm()`: number entry with −/+, text entry, and confirmations.
 
-The page polls `/api/status` once a second. A WebSocket push was planned. With a single 1 s poll, the server stays a simple loop-driven one with no extra library, and that is fast enough for brewing.
+The page polls `/api/status` once a second. With a single 1 s poll the server stays a simple loop-driven one with no extra library, and that is fast enough for brewing.
 
 ## Security
 

@@ -166,7 +166,7 @@ void create(lv_obj_t* parent) {
     lv_obj_add_event_cb(slider, onPowerChanged, LV_EVENT_VALUE_CHANGED, (void*)(intptr_t)i);
   }
 
-  // Buzzer + backlight
+  // Sound + backlight
   row = makeRow(scr);
   lv_obj_t* beep = lv_button_create(row);
   lv_label_set_text(lv_label_create(beep), LV_SYMBOL_BELL " Sound");

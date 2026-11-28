@@ -2,18 +2,18 @@
 // Copyright (C) 2026 MashTouch contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Pin map for the Waveshare ESP32-S3-Touch-LCD-3.5 (V2 PCB, ESP32-S3R8 +
+// Pin map for the Waveshare ESP32-S3-Touch-LCD-3.5 (Rev2.0 PCB, ESP32-S3R8 +
 // 16 MB flash) with the MashTouch I/O backpack plugged into its 2x16 2.54 mm
-// header J8. This is the only board (the earlier DevKit + MSP3526 bench build
-// was removed; commit 6b10fa6 still has it).
+// header J8. J8 pin numbers (Waveshare pinout image and the sticker on the
+// panel): docs/design.md.
 //
-// Sources: Waveshare V2 schematic (PIN_OUT table, J8) and the vendor examples
+// Sources: Waveshare Rev2.0 schematic (PIN_OUT table, J8) and the vendor examples
 // 11_lvgl_arduino_v8 / 01_audio_out / 04_es8311_example. See docs/design.md.
 //
 // On-board use (not free): 1-3, 5, 6 LCD; 4 TCA9554 INT; 7/8 I2C; 9-11 SD;
 // 12-16 ES8311; 19/20 USB; 0 BOOT. J8 brings out 17, 18, 21, 38-42, 45-48
-// (the camera pins: free while no camera is plugged in), the SD bus
-// 9/10/11, I2C 7/8 and UART0 43/44.
+// (the camera pins: free while no camera is plugged in; never plug one in),
+// the SD bus 9/10/11, I2C 7/8 and UART0 43/44 (J8 pin 25 TX, 27 RX).
 //
 // Heater and pump outputs and the level switch are direct GPIOs with gate
 // pull-downs on the backpack (off in reset). Only the front buttons and LEDs
@@ -93,6 +93,7 @@
 #define FRONT_BIT_LED_START 2
 #define FRONT_BIT_LED_PUMP  3
 
-// UART0 debug header (not used by the firmware; logs go over USB)
+// UART0 on J8 pins 25 (TX) and 27 (RX), brought out to the backpack header J9
+// (pin 2 RX, pin 3 TX). Not used by the firmware; logs go over USB.
 #define PIN_DEBUG_TX   43
 #define PIN_DEBUG_RX   44

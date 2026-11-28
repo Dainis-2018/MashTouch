@@ -1,11 +1,11 @@
 # MashTouch: progress
 
-Status on 2026-11-12. ESP32‑S3 touchscreen brew controller for single-vessel (BIAB/RIMS) brewing, GPL‑3.0‑or‑later, based on Open ArdBir behaviour. Rules and hardware decisions: [CLAUDE.md](CLAUDE.md). Full design: [docs/design.md](docs/design.md). Which files changed when is in `git log`; update this file in the same commit as the change it describes.
+Status on 2026-11-28. ESP32‑S3 touchscreen brew controller for single-vessel (BIAB/RIMS) brewing, GPL‑3.0‑or‑later, based on Open ArdBir behaviour. Rules and hardware decisions: [CLAUDE.md](CLAUDE.md). Full design: [docs/design.md](docs/design.md). Which files changed when is in `git log`; update this file in the same commit as the change it describes.
 
 ## Where things stand
 
-- **Hardware:** the controller is built on the **Waveshare ESP32‑S3‑Touch‑LCD‑3.5** panel, with an MCU-less I/O backpack on its J8 header. That is the only board: the earlier DevKit + MSP3526 bench build was removed.
-- **The firmware builds cleanly** (`pio run`, environment `ws35`: RAM 25 %, flash 25 %). **Nothing has run on hardware yet**; the parts have not arrived.
+- **Hardware:** the controller is built on the **Waveshare ESP32‑S3‑Touch‑LCD‑3.5** panel (the -C version, received 2026‑11‑28), with an MCU-less I/O backpack on its J8 header. The backpack is routed in KiCad (DRC clean) with order files for PCBWay; it is not ordered yet.
+- **The firmware builds cleanly** (`pio run`, environment `ws35`: RAM 25 %, flash 25 %). **First run on the panel (2026‑11‑28):** display, touch, start chime, the I2C devices, LittleFS, the Wi‑Fi setup access point and a fake-heating brew over the console all work. Outputs, sensors and the front panel are untested (they need the backpack or bench wiring).
 - **The web UI is tested on a PC mock** (`node tools/mock/server.js`, http://localhost:8080) with headless-browser screenshots. The mock is a simplified JavaScript model, not the firmware.
 - **The touch UI (LVGL) has never been seen on a screen.** It compiles; layout and touch feel are unverified.
 
@@ -22,6 +22,8 @@ Status on 2026-11-12. ESP32‑S3 touchscreen brew controller for single-vessel (
 | 7 | BIAB UX pass: web UI rewrite, boil-over warning, manual timer start, strike calculator | `web/index.html`, `src/core/brew.*` |
 | 8 | Brew history and logs, sparge heater, staged heaters, alarm and safety relay, runaway detection, I2S speaker, NTP clock | `src/app/history.*`, `src/storage/brewlog.*`, `src/hal/audio.*`, `src/app/controller.*` |
 | 9 | Waveshare panel as the board: pin map, shared I2C bus, expanders, ES8311 codec, console `i2c` scan | `src/board/pins.h`, `src/hal/i2cbus.*`, `iox.*`, `es8311.*` |
+| 10 | PT100/PT1000 via 2× MAX31865 | `src/hal/temp_rtd.*` |
+| 11 | I/O backpack PCB: schematic, placement, routing, order files (PCBWay); J8 pin map checked against the panel's sticker | `hardware/backpack/`, `tools/kicad/`, `docs/backpack-layout.md` |
 
 Serial console (`help`), PC mock and docs exist for all of it.
 
@@ -70,16 +72,8 @@ Serial console (`help`), PC mock and docs exist for all of it.
 
 ## Open next steps
 
-1. **Waveshare panel bring-up** ([docs/bringup-wiring.md](docs/bringup-wiring.md), Waveshare section):
-   - the `i2c` scan
-   - orientation, colours and touch
-   - the chime through the ES8311 (amplifier enable on EXIO7, from the V2 schematic)
-   - power from J8 VBUS
-   - measure whether the panel has I2C pull-ups on GPIO 7/8 (camera-block R9/R10 "4.7K/NC"); if not, add 2× 4.7 kΩ by hand (`docs/design.md`, *Checks on the first panel*)
-   - confirm the J8 pin 1 position with a meter (pin numbers and position in `docs/design.md`, from the Waveshare pinout image)
-
-   The open checks are listed under the Waveshare pin map in `docs/design.md`.
-2. Run `import selftest` on the console.
+1. **Panel bring-up: done** (2026‑11‑28; results in `docs/design.md`, *Checks on the first panel*): display, touch, chime, `i2c` scan, J8 pin 1, the panel's I2C pull-ups (4.7 kΩ, fitted) and start-up from 5 V on J8. Next on the bench: LEDs on the outputs, a DS18B20 and a TCA9535 on J8 jumper wires ([docs/bringup-wiring.md](docs/bringup-wiring.md), *Test I/O on J8*). No camera may be plugged in (its pins are the J8 GPIOs).
+2. Done 2026‑11‑28: `import selftest` passes on the panel (21 checks).
 3. **Check on hardware what could only be compiled:**
    - the ES8311 codec setup and the TCA9535 front-panel layout (written from datasheets)
    - the chimes through the speaker
@@ -88,12 +82,12 @@ Serial console (`help`), PC mock and docs exist for all of it.
    - brew logs on flash
    - NTP time
    - runaway detection, which may need tuning to avoid false alarms
-4. **See the touch UI on the real screen** and fix layout and spacing. The brew history has no touch screen page yet.
-5. **PT100/PT1000 via MAX31865** (code done, untested): try it with a breakout (`docs/bringup-wiring.md`, *PT100 check*).
-6. **KiCad I/O backpack PCB** (no MCU): the project is in `hardware/backpack/` (schematic done and ERC clean; placed, labelled and routed on 2026‑11‑17, DRC clean; see its README and `docs/backpack-layout.md`). Next:
-   - routed on 2026‑11‑17 (hand-routed power and analog paths, Freerouting for the rest, DRC clean): **look it over in KiCad**, especially the autorouted signals on the back layer and the ground pour around the buck and the RTD inputs
+4. **Touch UI on the real screen:** the brew screen has a chart page (swipe or tap the rate line; 20 min, 1 h or the whole history). Check the other screens' layout and spacing. Past brew logs are only on the web History page.
+5. **PT100/PT1000 via MAX31865** (untested): try it with a breakout (`docs/bringup-wiring.md`, *PT100 check*).
+6. **KiCad I/O backpack PCB** (no MCU): `hardware/backpack/` (ERC and DRC clean, order files in `fab/`; see its README and `docs/backpack-layout.md`). Next:
+   - **look it over in KiCad**, especially the autorouted signals on the back layer, the ground pour around the buck and the RTD inputs, and the right edge (antenna notch, U.FL cutout, J5)
    - measure the panel's J8 socket depth with calipers, then choose the header's mating-pin length (≤ 4.5 mm) and the 3.5 mm spacers
-   - order from JLCPCB with SMD assembly: match the passives to basic parts, check stock
+   - order from PCBWay (turnkey SMD assembly, top side) and the hand-soldered parts (`hardware/backpack/hand-parts.md`)
 7. **Smaller open items:**
    - fonts with Latvian letters (imported names are folded to plain Latin letters today)
    - the web chart mixes units if °C/°F is switched mid-brew

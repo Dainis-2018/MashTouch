@@ -9,10 +9,10 @@ ESP32‑S3 touchscreen controller for single-vessel (RIMS/BIAB) brewing systems,
 | Part | |
 |---|---|
 | Display panel | [Waveshare ESP32‑S3‑Touch‑LCD‑3.5](https://docs.waveshare.com/ESP32-S3-Touch-LCD-3.5): ESP32‑S3R8 (8 MB PSRAM, 16 MB flash), 3.5" IPS 480×320, ST7796 (SPI) + FT6336 capacitive touch, ES8311 codec + speaker, front cover frame |
-| I/O backpack | MashTouch PCB without an MCU, plugged into the panel's 2×16 header J8 (in design) |
+| I/O backpack | MashTouch PCB without an MCU, plugged into the panel's 2×16 header J8 (KiCad, routed, order files ready: [hardware/backpack](hardware/backpack/README.md)) |
 | Front panel | 2 small buttons with LED rings: Start/Pause and Pump |
 | Outputs | 4 signal outputs for SSRs and relays, 2 × 12 V PWM power outputs (pump, fan) |
-| Sensors | DS18B20 (any number on one 1‑Wire bus), PT100/PT1000 via MAX31865 (planned), level switch |
+| Sensors | DS18B20 (any number on one 1‑Wire bus), PT100/PT1000 via 2× MAX31865, level switch |
 | Power | 12 V in |
 
 Output and sensor roles (heater, pump, fan, kettle sensor...) are assigned in settings, so no part of the system is limited to one heater, pump or sensor.
@@ -37,6 +37,7 @@ The web UI can be tried without hardware: `node tools/mock/server.js`, then open
 ## Documentation
 
 - [Design](docs/design.md): architecture, pin map, backpack PCB and roadmap
+- [Backpack layout](docs/backpack-layout.md): mechanics, J8 use, connector order and zones
 - [Bring-up wiring and tests](docs/bringup-wiring.md)
 - [Touch UI](docs/ui.md), [storage and recipe format](docs/storage.md), [web API](docs/web-api.md)
 - [Open ArdBir analysis](docs/open-ardbir-analysis.md): what is kept from the original and how it maps to MashTouch

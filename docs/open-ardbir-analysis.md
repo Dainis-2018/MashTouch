@@ -72,19 +72,19 @@ MashTouch stores settings and recipes as **JSON on LittleFS** instead of fixed E
 | Open ArdBir | MashTouch module |
 |---|---|
 | `Temperature`, `dsInizializza` | `hal/temp_onewire`, role mapping and faults in `hal/sensors` |
-| `heat_on/off`, `pump_on/off`, `Buzzer` | `hal/io`, role mapping in `hal/outputs`, beeps in `app/controller` |
+| `heat_on/off`, `pump_on/off`, `Buzzer` | `hal/io`, role mapping in `hal/outputs`; the buzzer becomes event sounds through the speaker (`hal/audio`, chosen in `app/controller`) |
 | `PID_HEAT`, `load_pid_settings` | `core/heater`, `core/pid` (PID + relay autotune) |
 | `pump_rest`, `pump_control`, `pump_prime` | `core/pump` |
 | `auto_mode`, `stage_loop`, `hop_add`, `add_malt`, `remove_malt`, `Iodine_Test`, `Cooling`, `Whirlpool`, `WaitStart` | `core/brew` (automatic process state machine) |
 | `manual_mode` | `core/manual` |
 | `Timing`, `start_time` | `core/timer` (pausable step timer) |
-| `r_set` / `s_set`, `Recipe.h` | `storage/settings`, `storage/recipes` |
+| `r_set` / `s_set`, `Recipe.h` | `core/settings` (settings and recipe model), stored as JSON by `storage` |
 | LCD language files, `Presentazione.h`, `ArdBir1.h` | not used: replaced by the LVGL UI |
 
 ## Implementation notes (brewing core, done)
 
 - `core/` holds no hardware calls: every module takes the time as an argument, so the same code runs on a scaled clock in fake-heating mode (and can later run in host unit tests).
-- `app/controller` is the one action layer for the front buttons, the console, and later the touch UI and web API. It also holds the safety gate, fan control, LED rings and buzzer.
+- `app/controller` is the one action layer for the front buttons, the console, the touch UI and the web API. It also holds the safety gate, fan control, LED rings and event sounds.
 - Differences from Open ArdBir:
   - The mash has a fixed frame with a free middle (Open ArdBir has fixed mash-in, 6 enzyme rests and mash out): **mash in** → *add malt* → any number of **rests** → **mash out** → *remove malt*. Each step has a temperature, a rest time (0 = no rest) and a pump mode. Mash in and mash out always exist, so add malt and remove malt cannot be forgotten or misplaced. The iodine test is a setting (off by default) and runs before the mash out; a "+5 min" button covers the usual need to extend a rest.
   - Pause stops the timers, heater and pump.

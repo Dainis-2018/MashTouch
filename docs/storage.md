@@ -114,4 +114,4 @@ The console command `import` accepts a pasted **BeerXML 1.0** file (the export o
 
 - **Encoding:** the file's encoding is read from its prolog (ISO-8859-1/Windows-1252 or UTF-8). Accented letters are folded to their base letter (ā → a, š → s, ß → ss), because the screen fonts only contain ASCII and °.
 - **Self-test:** `import selftest` runs the parser on built-in samples and prints PASS/FAIL for each check.
-- **Later:** the web UI (step 6) will upload files through the same `storage::importRecipes()`.
+- **Web UI:** the Recipes tab uploads files to `POST /api/import`, which uses the same `storage::importRecipes()` (see `docs/web-api.md`).
