@@ -261,6 +261,7 @@ void visitNet(V& v, settings::Net& n) {
   v.field("apPassword", n.apPassword);
   v.field("webPassword", n.webPassword);
   v.field("timezone", n.timezone);
+  v.field("updateCheck", n.updateCheck);
 }
 
 template <class V>

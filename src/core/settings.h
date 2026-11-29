@@ -170,6 +170,8 @@ struct Net {
   std::string webPassword;     // empty = no login for the web UI (user "admin")
   // POSIX time zone for the clock (NTP); default: Riga, Helsinki, Kyiv.
   std::string timezone = "EET-2EEST,M3.5.0/3,M10.5.0/4";
+  // Look for a newer release once a day while idle (installs only when asked).
+  bool updateCheck = true;
 };
 
 struct Sim {

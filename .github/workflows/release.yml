@@ -1,0 +1,88 @@
+# MashTouch - ESP32-S3 touchscreen brew controller
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# A tag vX.Y.Z (equal to custom_version in platformio.ini) builds the
+# firmware and publishes a GitHub release with two files:
+#   mashtouch-X.Y.Z.bin   the app image (what /api/ota and the updater write)
+#   manifest.json         version, url, size, sha256, date, notes
+# Controllers read releases/latest/download/manifest.json (MT_UPDATE_URL).
+# A tag with a suffix (v0.3.0-rc1) becomes a pre-release, which "latest"
+# skips. See docs/web-api.md, "Releases".
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # checkout leaves the tag without its message; fetch the tag itself.
+      - name: Fetch the tag
+        run: git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+
+      - name: Tag must equal custom_version
+        run: |
+          v=$(sed -n 's/^custom_version *= *//p' platformio.ini | tr -d '\r ')
+          if [ "${GITHUB_REF_NAME}" != "v${v}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match custom_version ${v} in platformio.ini"
+            exit 1
+          fi
+          echo "VERSION=${v}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      - name: Install PlatformIO
+        run: pip install platformio certifi
+
+      - name: Build
+        env:
+          MT_RELEASE: '1'
+        run: pio run -e ws35
+
+      - name: Release files
+        run: |
+          mkdir dist
+          bin="mashtouch-${VERSION}.bin"
+          cp .pio/build/ws35/firmware.bin "dist/${bin}"
+          git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" | sed '/-----BEGIN PGP/,$d' > dist/notes.txt
+          [ -s dist/notes.txt ] || echo "MashTouch ${VERSION}" > dist/notes.txt
+          python3 - "${bin}" <<'EOF'
+          import hashlib, json, os, sys, time
+          b = sys.argv[1]
+          data = open("dist/" + b, "rb").read()
+          tag = os.environ["GITHUB_REF_NAME"]
+          manifest = {
+              "version": os.environ["VERSION"],
+              "file": b,
+              "url": "https://github.com/%s/releases/download/%s/%s" % (os.environ["GITHUB_REPOSITORY"], tag, b),
+              "size": len(data),
+              "sha256": hashlib.sha256(data).hexdigest(),
+              "date": time.strftime("%Y-%m-%d", time.gmtime()),
+              "notes": open("dist/notes.txt", encoding="utf-8").read().strip(),
+          }
+          json.dump(manifest, open("dist/manifest.json", "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+          print(json.dumps(manifest, indent=2, ensure_ascii=False))
+          EOF
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=""
+          case "${VERSION}" in *-*) pre="--prerelease" ;; esac
+          gh release create "${GITHUB_REF_NAME}" "dist/mashtouch-${VERSION}.bin" dist/manifest.json \
+            --title "MashTouch ${VERSION}" --notes-file dist/notes.txt ${pre}

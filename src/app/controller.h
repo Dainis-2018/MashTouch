@@ -149,6 +149,9 @@ void setClock(uint32_t epoch);
 // Short text for an event (brew log, web notices).
 std::string eventText(const events::Event& e);
 
+// While a firmware update downloads, no mode may start.
+void setUpdating(bool on);
+
 // Fake-heating mode: replaces the control sensor with a kettle model.
 void setSim(bool on, float speed = 1);
 void setSimTemp(float c);

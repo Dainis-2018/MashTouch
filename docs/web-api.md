@@ -26,6 +26,7 @@ One page embedded in the firmware: `web/index.html`, gzipped into `src/net/webui
 - **Prompts** ("Add the grain", "Lift the bag", skip/stop confirmations) open as a popup on every page, with large buttons and a line on what happens next. The main button has the focus, except in skip/stop confirmations, where Cancel has it. **Hide for now** (or Esc) closes the popup until the prompt changes; the bar under the header then shows the question and reopens it.
 - **Alerts** that need a look (hop additions, countdown done, close to the boil, hopstand temperature reached, sensor fault, safety cut, autotune result) open as a popup with OK and play a sound. Several alerts collect in one popup, newest first. The OK counts everywhere: it closes the alert on the touch screen, and an OK there (or the Start button) closes the popup in every browser.
 - **Notices** (saved, started, temperature reached...) are short toasts bottom-right, or at the top on phones.
+- **Update available:** while idle and a newer release exists, the header shows a download pill with the version (icon only on narrow screens, and on phones a dot on the menu button instead) and the System entry in the menu gets a dot. Both lead to System. It is not an alert: no popup, no sound.
 
 | Page | Contents |
 |---|---|
@@ -34,7 +35,7 @@ One page embedded in the firmware: `web/index.html`, gzipped into `src/net/webui
 | Recipes | Cards with a summary and the active recipe marked; use, edit, download, delete. Import BeerXML or JSON with the button, or drop files on the page. **Editor:** a form with name, mash on/off, mash in → *add malt* → rests (add, move, delete) → mash out → *remove malt*, boil time, additions (name, when: boil with the minutes before the end, or at a hopstand; amount, unit), and **After the boil**: hopstands (name, temperature, time, pump, hold) and *Cool to*. A **strike temperature calculator** works out the mash-in temperature from the target mash temperature, the water volume, the grain weight and the grain temperature. A save bar holds unsaved changes. The JSON view is kept under "Advanced". |
 | Sensors | One card per sensor: live reading, address, read errors, name, role, calibration; save, forget, rescan. |
 | Settings | Cards per section, each field with a short explanation, toggle switches and −/+ number fields. Everyday settings show by default; **Show advanced** adds the expert ones (PID details, hysteresis values, rest-cycle timing, autotune, simulator). Temperatures follow the °C/°F setting. Changes collect in a save bar (Save / Discard), and fields that are refused are marked. Output roles for OUT1–4 and PWR1–2. Reset to defaults keeps Wi‑Fi. |
-| System | Wi‑Fi status with signal, scan and connect, forget. Firmware update (choose or drop `firmware.bin`, with a progress bar). Tools: prime the pump, PID autotune, fake heating. Controller info and restart. **Firmware** shows the version, e.g. `0.1.0 build 58`; **Source** the git branch and commit (`+` = uncommitted changes) and when the sources last changed; **Web page** whether the open page came from the same build (otherwise: reload). |
+| System | Wi‑Fi status with signal, scan and connect, forget. **Firmware update:** the installed version; the newest release from the release page with its date, size and notes, **Check now** and **Install X.Y.Z** (with a confirmation, only while idle, then a progress bar); below it, *Install from a file* (choose or drop `firmware.bin`, with a progress bar). Tools: prime the pump, PID autotune, fake heating. Controller info and restart. **Firmware** shows the version, e.g. `0.1.0 build 58`; **Source** the git branch and commit (`+` = uncommitted changes) and when the sources last changed; **Web page** whether the open page came from the same build (otherwise: reload). |
 
 **Not missing a prompt:** while a fault is waiting, every page except Brew shows a banner that links to Brew; a hidden prompt shows in the same banner. The browser tab title changes, and the prompt sound repeats every 30 s (phones also vibrate). While a brew runs, the tab title shows the temperature, the stage and the time left.
 
@@ -51,10 +52,35 @@ The controller is meant for the home network.
 
 ## Firmware update
 
+- **From the release page:** the controller looks for a newer release once a day while idle (setting `net.updateCheck`, on by default) and shows it on the touch screen (Tools) and on the System page. Installing always needs a tap or click. See *Releases* below.
 - **From the browser:** System tab, choose `.pio/build/ws35/firmware.bin`, Upload.
 - **From PlatformIO:** `pio run -e ws35_ota -t upload` (task "PIO: Upload", env `ws35_ota`). It sends the build with curl to `http://mashtouch.local/api/ota`. If `.local` names do not resolve on the PC, put the IP in `upload_port`. With a web password, add `-u admin:<password>` to `upload_command`.
 
-Updates are refused while a mode is running. The controller switches all outputs off and restarts after a successful update. The 16 MB flash has two app slots, so a failed update leaves the old firmware running.
+Updates are refused while a mode is running, and no mode can start while a download from the release page runs. The controller switches all outputs off and restarts after a successful update. The 16 MB flash has two app slots, so a failed update leaves the old firmware running. A new firmware is marked good after it has run for 20 s; if it resets before that, the bootloader starts the previous one again.
+
+## Releases
+
+Firmware releases are GitHub releases of this repository, built by `.github/workflows/release.yml`. The repository must be public: controllers download without a login.
+
+**Making a release:**
+
+1. Set `custom_version` in `platformio.ini` to the new version (e.g. `0.2.0`) and commit.
+2. `git tag -a v0.2.0 -m "What changed"` (the tag message becomes the release notes), then `git push origin v0.2.0`.
+3. The workflow checks that the tag equals `custom_version`, builds with `MT_RELEASE=1` and publishes the release with `mashtouch-0.2.0.bin` and `manifest.json`. A tag with a suffix (`v0.3.0-rc1`, with the same `custom_version`) becomes a pre-release, which controllers do not see.
+
+**Versions:** a release build is named `0.2.0 (v0.2.0@4f1c2d9)`, a local build `0.2.0 build 75 (main@4f1c2d9+)` (see `tools/version.py`). Only the `X.Y.Z` part is compared: the controller offers a release only when it is newer than its own `custom_version`. So a local build is never offered a release of the same or an older version; after a release, raise `custom_version` when work on the next one starts.
+
+**What the controller reads:** `MT_UPDATE_URL` in `platformio.ini`, `https://github.com/Dainis-2018/MashTouch/releases/latest/download/manifest.json`. GitHub forwards it to the newest release that is not a pre-release:
+
+```json
+{"version": "0.2.0", "file": "mashtouch-0.2.0.bin",
+ "url": "https://github.com/Dainis-2018/MashTouch/releases/download/v0.2.0/mashtouch-0.2.0.bin",
+ "size": 1987361, "sha256": "…", "date": "2026-12-05", "notes": "What changed"}
+```
+
+Without `url`, the `.bin` is taken from next to the manifest. Any static HTTPS host works the same way (build with another `MT_UPDATE_URL`; an empty one turns the checks off).
+
+**Checks on the controller:** HTTPS with the Mozilla root certificates (built in by `tools/embed_ca.py` from Python's `certifi`); the size and SHA‑256 of the download must match the manifest, else nothing is installed. The check and the download run in their own task, so the controller keeps working meanwhile. The first check is a minute after joining the home network (never in setup-AP mode), then daily; after a failed check, again in an hour.
 
 ## API
 
@@ -72,7 +98,8 @@ All bodies and responses are JSON unless noted. Errors: HTTP 4xx/5xx with `{"err
   - `manual {heater, pump, countdown}`, `tune {cycles, of}`, `resume {offered, phase, step}`, `sim {on, speed}`
   - `fahrenheit`, `recipe`, `activeRecipe`, `wifi {connected, rssi, apOn}`
   - `sensors[] {name, role, present, ok, temp, offsetC, errors, rom, kind, detail}`: `kind` is `ds18b20` or `rtd`; `detail` is a short description ("PT100, 3-wire, ch 1") or, for an RTD with a fault, the fault ("open circuit"). An RTD channel's `rom` is its id `52544401…` ("RTD" + channel).
-  - `firmware`: the firmware version, e.g. `0.1.0 build 58 (main@cab04e3+)` (also in `GET /api/info` with `version`, `build`, `git` and `sourcesTime`).
+  - `firmware`: the firmware version, e.g. `0.1.0 build 58 (main@cab04e3+)` (also in `GET /api/info` with `version`, `build`, `release`, `git` and `sourcesTime`).
+  - `update {state, available, latest, pct}`: firmware update from the release page. `state` is `idle`, `checking`, `downloading` or `restarting`; `available` = a newer release `latest` exists; `pct` = download progress.
   - `ui`: an id of the web page in the firmware (CRC-32). An open tab reloads itself when it changes (after an update), or asks to reload when there are unsaved edits.
   - `alerts {seq, ack}`: alerts that need an OK (additions, countdown done, close to the boil, hopstand temperature reached, sensor fault, safety cut, autotune result). `seq` counts them, `ack` is `seq` at the last OK; alerts are open while they differ.
   - `eventSeq` and `events[] {seq, type, text}`: the last 12 events. Types are those of `core/events.h`, such as `addition`, `temp-reached`, `prompt`, `sensor-fault`, `brew-finished`, `boil-soon` (boil-over watch) and `boil-stalled` (hot but no longer rising: offer `startTimer`).
@@ -143,6 +170,9 @@ A refused action (for example no sensor reading) returns HTTP 409 with the reaso
 ### System 🔒
 
 - `POST /api/ota`: multipart form with the firmware file in field `firmware`.
+- `GET /api/update` (no password needed): `{enabled, autoCheck, state, installed, firmware, release, checked, checkedAgoS, available, latest, date, notes, size, pct, error}`. `installed` is `custom_version`, `firmware` the full name; `checked` = a check has succeeded since boot; `error` = the last failed check or install.
+- `POST /api/update/check`: look for a newer release now (409 while one runs, or without the home network).
+- `POST /api/update/install`: download and install `latest` (409 while a mode runs, or when no newer release was found). The controller restarts when done.
 - `POST /api/reboot`.
 
 Any other path that does not start with `/api/` returns the web UI (this also answers phone captive-portal checks).
@@ -167,6 +197,6 @@ It serves the real `web/index.html`, read fresh on every load, so edits show aft
 
 **Also simulated:** the rolling history, brew logs (kept in `data.json`), and a sparge water heater on OUT2 with its own water.
 
-**Not real in the mock:** Wi‑Fi (always "connected"), firmware upload (accepted and ignored), faults, rest cycles, power-loss resume and the touch screen. It is a simplified model for the web UI and the workflow; the firmware's own logic only runs on the ESP32.
+**Not real in the mock:** Wi‑Fi (always "connected"), firmware upload (accepted and ignored), the release page (a made-up release 0.2.0 is found 5 s after the start; Install counts up, "restarts" and then counts as installed), faults, rest cycles, power-loss resume and the touch screen. It is a simplified model for the web UI and the workflow; the firmware's own logic only runs on the ESP32.
 
 **Screenshots of dialogs:** `http://localhost:8080/?run=strikeCalc#/recipes/<id>` makes the mock call that page function 1.5 s after loading (for example `strikeCalc` or `startDelayed`), so a headless browser can capture a dialog: `chrome --headless=new --screenshot=out.png --virtual-time-budget=6000 <url>`.

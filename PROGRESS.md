@@ -1,6 +1,6 @@
 # MashTouch: progress
 
-Status on 2026-11-28. ESP32‑S3 touchscreen brew controller for single-vessel (BIAB/RIMS) brewing, GPL‑3.0‑or‑later, based on Open ArdBir behaviour. Rules and hardware decisions: [CLAUDE.md](CLAUDE.md). Full design: [docs/design.md](docs/design.md). Which files changed when is in `git log`; update this file in the same commit as the change it describes.
+Status on 2026-11-29. ESP32‑S3 touchscreen brew controller for single-vessel (BIAB/RIMS) brewing, GPL‑3.0‑or‑later, based on Open ArdBir behaviour. Rules and hardware decisions: [CLAUDE.md](CLAUDE.md). Full design: [docs/design.md](docs/design.md). Which files changed when is in `git log`; update this file in the same commit as the change it describes.
 
 ## Where things stand
 
@@ -24,6 +24,7 @@ Status on 2026-11-28. ESP32‑S3 touchscreen brew controller for single-vessel (
 | 9 | Waveshare panel as the board: pin map, shared I2C bus, expanders, ES8311 codec, console `i2c` scan | `src/board/pins.h`, `src/hal/i2cbus.*`, `iox.*`, `es8311.*` |
 | 10 | PT100/PT1000 via 2× MAX31865 | `src/hal/temp_rtd.*` |
 | 11 | I/O backpack PCB: schematic, placement, routing, order files (PCBWay); J8 pin map checked against the panel's sticker | `hardware/backpack/`, `tools/kicad/`, `docs/backpack-layout.md` |
+| 12 | Firmware updates from GitHub releases: release workflow, daily check, install from the touch screen or web, SHA‑256 check, rollback if a new firmware fails early | `src/net/updater.*`, `.github/workflows/release.yml`, `tools/embed_ca.py` |
 
 Serial console (`help`), PC mock and docs exist for all of it.
 
@@ -32,7 +33,7 @@ Serial console (`help`), PC mock and docs exist for all of it.
 **Code layout**
 - `src/core/` has no hardware calls. Time is passed in, so the same code runs on a scaled clock in fake-heating mode.
 - `src/app/controller` is the single action layer for the front buttons, touch UI, console and web API. It also holds safety, fan, sparge, LEDs and event sounds.
-- Everything runs from `loop()` without blocking (the loop watchdog is on). The only extra task is audio playback.
+- Everything runs from `loop()` without blocking (the loop watchdog is on). The only extra tasks are audio playback and the firmware update check and download (`src/net/updater`).
 - The toolchain is C++11: structs with default member values cannot be brace-initialised.
 
 **Brewing model**
@@ -62,6 +63,7 @@ Serial console (`help`), PC mock and docs exist for all of it.
 - Only libraries from the Arduino core, plus ArduinoJson. The web UI polls `/api/status` once a second; there is no WebSocket.
 - The web UI is one file, `web/index.html`, with no framework. It is gzipped into the firmware at build time, so a firmware update also updates it.
 - `tools/mock/server.js` must be kept in step with `src/net/web.cpp` when the API changes.
+- **Releases** are GitHub releases built from a tag `vX.Y.Z` equal to `custom_version`; controllers read `releases/latest/download/manifest.json` and compare only `X.Y.Z`. The check and download run in their own task. See `docs/web-api.md`, *Releases*.
 
 **Hardware (controller head only)**
 - **Board:** Waveshare ESP32‑S3‑Touch‑LCD‑3.5 (ST7796 + FT6336; ES8311 codec and speaker; front cover frame) + an **I/O backpack without an MCU** plugged into its 2×16 header J8. Pin map: `src/board/pins.h`, with the full table in `docs/design.md`.
@@ -83,6 +85,7 @@ Serial console (`help`), PC mock and docs exist for all of it.
    - brew logs on flash
    - NTP time
    - runaway detection, which may need tuning to avoid false alarms
+   - firmware update from a GitHub release (needs a first published release and a public repository), and the rollback when a new firmware resets in its first 20 s
 4. **Touch UI on the real screen:** the brew screen has a chart page (swipe or tap the rate line; 20 min, 1 h or the whole history). Check the other screens' layout and spacing. Past brew logs are only on the web History page.
 5. **PT100/PT1000 via MAX31865** (untested): try it with a breakout (`docs/bringup-wiring.md`, *PT100 check*).
 6. **KiCad I/O backpack PCB** (no MCU): `hardware/backpack/` (ERC and DRC clean, order files in `fab/`; see its README and `docs/backpack-layout.md`). Next:

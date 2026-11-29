@@ -14,6 +14,7 @@
 #include "hal/audio.h"
 #include "hal/display.h"
 #include "hal/io.h"
+#include "net/updater.h"
 #include "net/web.h"
 #include "net/wifi.h"
 #include "core/settings.h"
@@ -37,6 +38,7 @@ void setup() {
   console::begin();
   wifi::begin();        // home network, or the setup access point
   web::begin();         // web UI and JSON API on port 80
+  updater::begin();     // release check and download (own task)
   Serial.println("Type 'help' for console commands");
 
   ui::begin();
@@ -54,6 +56,7 @@ void loop() {
   console::loop();
   wifi::loop();
   web::loop();
+  updater::loop();
   display::loop();
   delay(1);
 }

@@ -50,6 +50,10 @@ svg.i{width:20px;height:20px;flex:none;display:block;fill:none;stroke:currentCol
 .nav a:hover{background:var(--card2);color:var(--text)}
 .nav a.on{color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
 .tools{display:flex;align-items:center;gap:6px;margin-left:auto}
+.nav a.upd::after{content:'';width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.updb{display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:99px;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap;
+  color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.updb svg.i{width:16px;height:16px}
 .ib{display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:var(--r2);background:none;color:var(--muted);cursor:pointer}
 .ib:hover{background:var(--card2);color:var(--text)}
 .htemp{font-weight:700;font-variant-numeric:tabular-nums;padding:0 4px}
@@ -58,8 +62,11 @@ svg.i{width:20px;height:20px;flex:none;display:block;fill:none;stroke:currentCol
 .bars i:nth-child(1){height:25%}.bars i:nth-child(2){height:50%}.bars i:nth-child(3){height:75%}.bars i:nth-child(4){height:100%}
 .bars.up i.on{background:var(--ok)}.bars.ap i.on{background:var(--warn)}.bars.down i:first-child{background:var(--bad)}
 .menu-b,.htitle,.scrim{display:none}
+@media (max-width:420px){.updb{display:none!important}}
 @media (max-width:860px){
   .menu-b{display:grid}.logo span{display:none}.logo .mark{width:30px;height:30px}.htitle{display:block;font-weight:700;font-size:1.05rem}
+  .updb{padding:6px}.updb span{display:none}
+  .menu-b{position:relative}.menu-b.upd::after{content:'';position:absolute;top:7px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
   .nav{display:none;position:absolute;top:calc(var(--head) - 1px);left:0;right:0;z-index:31;flex-direction:column;margin:0;padding:8px;
     background:var(--card);border-bottom:1px solid var(--line);box-shadow:0 14px 28px #0003}
   .nav.open{display:flex}.nav a{padding:12px;color:var(--text);font-size:1rem}
@@ -266,6 +273,7 @@ dialog .row{justify-content:flex-end;margin-top:8px}
   <nav class="nav" id="nav"></nav>
   <div class="scrim" id="scrim" hidden></div>
   <div class="tools">
+    <a class="updb" id="updB" href="#/network" title="A newer firmware is available" hidden></a>
     <span class="htemp" id="htemp"></span>
     <span class="bars down" id="bars" title="Connection"><i></i><i></i><i></i><i></i></span>
     <button class="ib" id="soundB" aria-label="Sound"></button>
@@ -538,6 +546,7 @@ async function poll() {
     attention();
     if (route === 'brew') renderBrew();
     if (route === 'sensors') renderSensorReadings();
+    if (route === 'network') syncUpdate();
     if (unitChanged && route !== 'brew' && !saveCtx) navigate();
   } catch (e) {
     if (++failures >= 3) { $('offline').hidden = false; $('bars').className = 'bars down'; }
@@ -551,6 +560,12 @@ function renderHeader() {
   $('bars').className = 'bars ' + (w.connected ? 'up' : w.apOn ? 'ap' : 'down');
   $('bars').querySelectorAll('i').forEach((b, i) => b.classList.toggle('on', i < n));
   $('bars').title = w.connected ? `Wi-Fi ${r} dBm` : w.apOn ? 'Setup access point' : 'No Wi-Fi';
+  // A newer firmware on the release page: a quiet notice while idle.
+  const u = S.update || {}, upd = !!u.available && S.mode === 'idle';
+  $('updB').hidden = !upd;
+  if (upd) $('updB').innerHTML = `${icon('dl')}<span>${esc(u.latest)}</span>`;
+  document.querySelector('#nav a[data-p=network]').classList.toggle('upd', upd);
+  $('menuB').classList.toggle('upd', upd);
 }
 function events() {
   if (lastSeq < 0) { lastSeq = S.eventSeq; lastPrompt = S.prompt; return; }   // nothing old on page load
@@ -1524,7 +1539,8 @@ const SCHEMA = [
     ['net.hostname', 'Name on the network', 'text', {help: 'http://<name>.local — applies after a restart.'}],
     ['net.timezone', 'Time zone', 'enum', {help: 'For the dates in the brew history. Applies after a restart.', options: [['UTC0', 'UTC'], ['GMT0BST,M3.5.0/1,M10.5.0', 'London, Dublin, Lisbon'], ['CET-1CEST,M3.5.0,M10.5.0/3', 'Central Europe (Berlin, Paris, Warsaw)'], ['EET-2EEST,M3.5.0/3,M10.5.0/4', 'Eastern Europe (Riga, Helsinki, Kyiv)'], ['<+03>-3', 'UTC+3 (Istanbul, Moscow)'], ['EST5EDT,M3.2.0,M11.1.0', 'US Eastern'], ['CST6CDT,M3.2.0,M11.1.0', 'US Central'], ['MST7MDT,M3.2.0,M11.1.0', 'US Mountain'], ['PST8PDT,M3.2.0,M11.1.0', 'US Pacific'], ['AEST-10AEDT,M10.1.0,M4.1.0/3', 'Sydney, Melbourne'], ['NZST-12NZDT,M9.5.0,M4.1.0/3', 'New Zealand']]}],
     ['net.apPassword', 'Setup access point password', 'pw', {help: '8 characters or more; shorter means an open access point.'}],
-    ['net.webPassword', 'Web password', 'pw', {help: 'User "admin". Empty = no login.'}]]},
+    ['net.webPassword', 'Web password', 'pw', {help: 'User "admin". Empty = no login.'}],
+    ['net.updateCheck', 'Look for firmware updates', 'bool', {help: 'Once a day while idle, on the release page. Installing always needs a click (System page or Tools on the touch screen).'}]]},
   {title: 'Simulator', intro: 'Fake heating (Network page or console "sim on") replaces the kettle sensor with this model.', fields: [
     ['sim.speed', 'Clock speed', 'num', {min: 1, max: 100, step: 1, unit: '×'}],
     ['sim.liters', 'Water', 'num', {min: 1, max: 200, step: 1, unit: 'l'}],
@@ -1641,7 +1657,10 @@ function pageNetwork() {
   <div class="cols">
     <div class="card"><div class="card-h"><h2>Wi-Fi</h2><button class="btn sm ghost" onclick="scanWifi()">Scan</button></div><dl class="kv" id="wfKv"></dl>
       <div id="wfNets" style="margin-top:10px"></div><div class="row" style="margin-top:12px"><button class="btn sm ghost" onclick="forgetWifi()">Forget home network</button></div></div>
-    <div class="card"><h2>Firmware update</h2><p class="muted small">Upload <span class="mono">.pio/build/ws35/firmware.bin</span> while no mode is running. The controller restarts with the new version; if anything goes wrong, the old one keeps running.</p>
+    <div class="card"><div class="card-h"><h2>Firmware update</h2><button class="btn sm ghost" id="fwCheckB" onclick="checkUpdate()" hidden>Check now</button></div>
+      <div id="fwRel"></div>
+      <p class="small" style="font-weight:650;margin:16px 0 4px">Install from a file</p>
+      <p class="muted small">Upload <span class="mono">.pio/build/ws35/firmware.bin</span> while no mode is running. The controller restarts with the new version; if anything goes wrong, the old one keeps running.</p>
       <div class="drop" id="fwDrop">Drop firmware.bin here, or <label class="lnk">choose a file<input id="fwFile" type="file" accept=".bin" hidden></label></div>
       <div id="fwState" class="small" style="margin-top:10px"></div></div>
     <div class="card"><div class="card-h"><h2>Controller</h2><button class="btn sm ghost" onclick="reboot()">Restart</button></div><dl class="kv" id="sysKv"></dl></div>
@@ -1657,7 +1676,7 @@ function pageNetwork() {
   dz.ondragleave = () => dz.classList.remove('over');
   dz.ondrop = e => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) uploadFirmware(f); };
   $('simSw').addEventListener('change', e => act('sim', {on: e.target.getAttribute('aria-checked') === 'true'}));
-  loadWifi(); loadInfo();
+  loadWifi(); loadInfo(); fwHtml = ''; loadUpdate();
 }
 async function loadWifi() {
   clearTimeout(wifiTimer);
@@ -1689,11 +1708,52 @@ async function forgetWifi() {
 async function loadInfo() {
   try {
     const i = await get('/api/info'), kb = n => Math.round(n / 1024).toLocaleString() + ' kB', up = i.uptime;
-    $('sysKv').innerHTML = [['Firmware', `${esc(i.version)} build ${esc(i.build)}`], ['Source', `${esc(i.git)} · ${esc(i.sourcesTime)}`],
+    $('sysKv').innerHTML = [['Firmware', i.release ? `${esc(i.version)} (release)` : `${esc(i.version)} build ${esc(i.build)}`], ['Source', `${esc(i.git)} · ${esc(i.sourcesTime)}`],
       ['Web page', PAGE_FW === i.firmware ? 'from the same build' : `${esc(pageFw())}: reload the page`], ['Storage', `${kb(i.fsUsed)} of ${kb(i.fsTotal)}`],
       ['Free memory', `${kb(i.heapFree)} · PSRAM ${kb(i.psramFree)}`], ['Running for', `${Math.floor(up / 3600)} h ${Math.floor(up / 60) % 60} min`]]
       .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   } catch (e) { toast(e.message, 'err'); }
+}
+// Updates from the release page (GET /api/update; state and progress also
+// come with every status poll).
+let updInfo = null, updState = '', fwHtml = '';
+async function loadUpdate() {
+  try { updInfo = await get('/api/update'); updState = updInfo.state; renderUpdate(); } catch (e) {}
+}
+function syncUpdate() {
+  const live = S.update || {};
+  if (!updInfo) return;
+  if (live.state !== updState || !!live.available !== !!updInfo.available) { updState = live.state; loadUpdate(); }
+  else renderUpdate();
+}
+function renderUpdate() {
+  if (!$('fwRel') || !updInfo) return;
+  const u = updInfo, live = (S && S.update) || {}, state = live.state || u.state, idle = S && S.mode === 'idle', pct = live.pct || 0;
+  const ago = s => s < 120 ? 'just now' : s < 7200 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`;
+  let line = '';
+  if (!u.enabled) line = 'This build has no update address.';
+  else if (state === 'checking') line = '<span class="row"><span class="spin"></span>Looking for a newer release…</span>';
+  else if (state === 'downloading') line = `Downloading MashTouch ${esc(u.latest)}: ${pct} %`;
+  else if (state === 'restarting') line = `<span style="color:var(--ok);font-weight:650">MashTouch ${esc(u.latest)} is installed. Restarting… the page reloads by itself.</span>`;
+  else if (u.available) line = `<span class="badge">new</span> <b>MashTouch ${esc(u.latest)}</b>${u.date ? ' · ' + esc(u.date) : ''} · ${Math.round(u.size / 1024).toLocaleString()} kB`;
+  else if (u.checked) line = `Up to date: the newest release is ${esc(u.latest)} (checked ${ago(u.checkedAgoS)}).`;
+  else if (!u.error) line = u.autoCheck ? 'Not checked yet. The controller looks once a day while idle.' : 'Not checked yet (the daily check is off in Settings).';
+  const err = u.error && state === 'idle' ? `<p class="small" style="color:var(--bad);margin:6px 0 0">${u.checked ? 'Last try failed' : 'Check failed'}: ${esc(u.error)}</p>` : '';
+  const html = `<dl class="kv" style="margin:0"><div><dt>Installed</dt><dd>${esc(u.firmware)}</dd></div></dl>
+    ${line ? `<p class="small" style="margin:8px 0 0">${line}</p>` : ''}${err}
+    ${u.available && state === 'idle' && u.notes ? `<p class="muted small" style="white-space:pre-line;margin:6px 0 0">${esc(u.notes)}</p>` : ''}
+    ${state === 'downloading' ? `<div class="bar" style="margin:10px 0 0"><span style="width:${pct}%"></span></div>` : ''}
+    ${u.available && state === 'idle' ? (idle ? `<div class="row" style="margin-top:12px"><button class="btn" onclick="installUpdate()">${icon('dl')}Install ${esc(u.latest)}</button></div>`
+      : '<p class="muted small" style="margin:8px 0 0">Install it after the brew: only while no mode is running.</p>') : ''}`;
+  if (html !== fwHtml) { fwHtml = html; $('fwRel').innerHTML = html; }
+  $('fwCheckB').hidden = !u.enabled || state !== 'idle';
+}
+async function checkUpdate() {
+  try { await post('/api/update/check'); updState = ''; poll(); } catch (e) { toast('Not done: ' + e.message, 'err'); }
+}
+async function installUpdate() {
+  if (!await confirmDlg(`Install MashTouch ${updInfo.latest}?`, 'The controller downloads it from the release page and restarts. Settings, recipes and brew logs are kept; if anything goes wrong, the old firmware keeps running.', 'Install')) return;
+  try { await post('/api/update/install'); updState = ''; poll(); } catch (e) { toast('Not done: ' + e.message, 'err'); }
 }
 async function uploadFirmware(f) {
   if (!/\.bin$/i.test(f.name)) { toast('Choose the firmware .bin file', 'err'); return; }

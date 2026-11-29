@@ -15,6 +15,7 @@ Every action goes through `app/controller`, the same action layer used by the fr
 - **Top bar** (40 px), from left to right:
   - Home button and screen title (on Home: the logo mark and "MashTouch")
   - Icons for fault (red), fake heating (SIM), heater on and pump on
+  - A download icon when a newer firmware release is available (only while idle; tap it for Tools), and the Wi‑Fi icon
   - Current temperature
 - **Screen area** (480×280) below it. Changing screen deletes the old one, so a screen keeps no state of its own; everything comes from `controller::status()` and the settings.
 - **Automatic switching:** the brew screen opens when a mode starts (from the touch screen, the console or a resume). Home returns when the mode ends.
@@ -30,7 +31,7 @@ Every action goes through `app/controller`, the same action layer used by the fr
 | Sensors | Every sensor found or configured, with a live reading. Role (kettle, RIMS, heatsink, aux), calibration offset, name, and forget. Rescan the bus. |
 | Settings | Sections: Heater, Pump, Process, Fan, Safety, Autotune, Outputs (role, number and inverted for OUT1–4 and PWR1–2), Display (°F, brightness, reset to defaults) and Simulator. Fields are a table of setting paths, so they get the same validation as the console's `set`. |
 | Wi‑Fi | Tools > *Wi‑Fi and web UI*, or tap the Wi‑Fi icon in the top bar. The connection state with a QR code: join the setup access point, or open the web UI once connected. **Scan networks** lists the networks found as wide buttons (name, signal as *strong / good / weak*, *secured* or *open*); tap one to enter its password and connect. The current network is marked *connected*. Forget drops the home network and opens the setup access point. |
-| Tools | Fake heating on/off and its temperature. Output and button test (idle only; leaving it switches every test output off). Prime the pump. PID autotune. Version, storage, memory and uptime. |
+| Tools | Fake heating on/off and its temperature. Output and button test (idle only; leaving it switches every test output off). Prime the pump. PID autotune. **Firmware:** the installed version and the newest release (date, notes), **Check now**, and **Install X.Y.Z** with a confirmation (idle only); while it downloads, the progress and a bar, then "restarting". Version, storage, memory and uptime. |
 
 ## Brew screen
 

@@ -18,6 +18,7 @@
 #include "hal/display.h"
 #include "kit.h"
 #include "logo.h"
+#include "net/updater.h"
 #include "net/wifi.h"
 #include "screens.h"
 
@@ -35,6 +36,7 @@ lv_obj_t* faultIcon;
 lv_obj_t* simIcon;
 lv_obj_t* heatIcon;
 lv_obj_t* pumpIcon;
+lv_obj_t* updateIcon;
 lv_obj_t* wifiIcon;
 lv_obj_t* content;
 lv_obj_t* root = nullptr;
@@ -88,6 +90,9 @@ void updateTopBar(const controller::Status& st) {
   lv_label_set_text(simIcon, st.sim ? "SIM" : "");
   lv_label_set_text(heatIcon, st.heaterOn ? LV_SYMBOL_CHARGE : "");
   lv_label_set_text(pumpIcon, st.pumpOn ? LV_SYMBOL_REFRESH : "");
+  // A newer firmware on the release page: a quiet notice, only while idle.
+  bool update = st.mode == controller::Mode::Idle && updater::status().available;
+  lv_label_set_text(updateIcon, update ? LV_SYMBOL_DOWNLOAD : "");
   wifi::Status w = wifi::status();
   lv_label_set_text(wifiIcon, w.connected || w.apOn ? LV_SYMBOL_WIFI : "");
   lv_obj_set_style_text_color(wifiIcon, w.connected ? lv_color_white() : kit::warn(), 0);
@@ -212,6 +217,9 @@ void begin() {
   simIcon = icon(bar, kit::warn());
   heatIcon = icon(bar, kit::heat());
   pumpIcon = icon(bar, kit::pump());
+  updateIcon = icon(bar, kit::accent());
+  lv_obj_add_flag(updateIcon, LV_OBJ_FLAG_CLICKABLE);
+  kit::onClick(updateIcon, []() { go(Screen::Tools); });
   wifiIcon = icon(bar, lv_color_white());
   lv_obj_add_flag(wifiIcon, LV_OBJ_FLAG_CLICKABLE);
   kit::onClick(wifiIcon, []() { go(Screen::Wifi); });

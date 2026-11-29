@@ -114,6 +114,7 @@ The bring-up screen is now **Tools > Output and button test**. Leaving it switch
    - Recipes tab: import your BeerXML file, open it, check the timeline.
    - Settings tab: change a value and check it with `get` on the console.
 5. **Firmware update:** System tab > choose `.pio/build/ws35/firmware.bin` > Upload. The controller restarts with the new build. Try the same with `pio run -e ws35_ota -t upload`.
-6. **Web password:** `set net.webPassword "secret"`. The browser now asks for a login (user `admin`) when you change something.
-7. Switch the home router off: after 20 s the setup access point opens again; with the router back, the controller reconnects.
-8. Check the Wi‑Fi signal (RSSI on the Wi‑Fi screen) with the controller inside the closed box.
+6. **Update from the release page** (needs a published release, see `docs/web-api.md`, *Releases*): console `update check`, then `update`. With a release newer than `custom_version`, the top bar shows the download icon and Tools offers **Install**; install it while idle. The controller restarts into the new version; settings and recipes are kept. Also check: Start is refused while it downloads; `update` shows a clear error with the Wi‑Fi off; after the restart the console prints `Update: new firmware confirmed` after 20 s.
+7. **Web password:** `set net.webPassword "secret"`. The browser now asks for a login (user `admin`) when you change something.
+8. Switch the home router off: after 20 s the setup access point opens again; with the router back, the controller reconnects.
+9. Check the Wi‑Fi signal (RSSI on the Wi‑Fi screen) with the controller inside the closed box.

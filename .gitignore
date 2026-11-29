@@ -1,8 +1,10 @@
 # PlatformIO build output and libraries
 .pio/
 
-# Generated at build time from web/index.html (tools/embed_web.py)
+# Generated at build time from web/index.html (tools/embed_web.py) and the
+# Mozilla root certificates (tools/embed_ca.py)
 src/net/webui_data.h
+src/net/ca_bundle_data.h
 
 # Firmware version (tools/version.py): generated header, local build counter
 src/version.h

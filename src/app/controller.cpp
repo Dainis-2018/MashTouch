@@ -43,6 +43,7 @@ float simSpeed = 1;
 Status st;
 EventListener listeners[4] = {};
 const char* error = "";
+bool updating = false;  // a firmware update is downloading
 
 // Virtual clock: runs faster than real time in fake-heating mode.
 uint32_t lastReal = 0;
@@ -114,6 +115,7 @@ bool refuse(const char* why) {
 
 bool canStart() {
   if (mode != Mode::Idle) return refuse("already running");
+  if (updating) return refuse("firmware update running");
   float t;
   if (!sensors::read(controlRole(), t)) return refuse("no control sensor reading");
   if (sensors::criticalFault()) return refuse("sensor fault");
@@ -745,6 +747,8 @@ void setSim(bool on, float speed) {
 }
 
 void setSimTemp(float c) { sim.setWaterC(c); }
+
+void setUpdating(bool on) { updating = on; }
 
 const char* lastError() { return error; }
 

@@ -49,7 +49,7 @@ function defaultSettings() {
     sound: {volume: 70},
     sim: {speed: parseFloat(arg('speed', '20')), liters: 20, heaterW: 2500, lossWPerK: 8, ambientC: 20, startC: 15,
           sensorTauS: 10, driveOutputs: false},
-    net: {ssid: 'HomeWifi', password: 'x', hostname: 'mashtouch', apPassword: 'mashtouch', webPassword: '', timezone: 'EET-2EEST,M3.5.0/3,M10.5.0/4'},
+    net: {ssid: 'HomeWifi', password: 'x', hostname: 'mashtouch', apPassword: 'mashtouch', webPassword: '', timezone: 'EET-2EEST,M3.5.0/3,M10.5.0/4', updateCheck: true},
     outputs: [out('heater'), out('sparge'), out('none'), out('none'), out('pump'), out('fan')],
     sensors: [],
     rtd: [{type: 'off', wires: 3, refOhm: 0, mainsHz: 50}, {type: 'off', wires: 3, refOhm: 0, mainsHz: 50}],
@@ -320,6 +320,27 @@ function event(type, text) {
     if (t) logLine({t: logT(), e: t});
   }
 }
+
+// ---- Firmware update from the release page (simulated) ---------------------
+// A fake newer release: the check finds it, the download counts up, then
+// the "restart" leaves it installed (no newer release any more).
+const U = {state: 'idle', installed: false, checked: false, available: false, latest: '', date: '', notes: '', size: 0, pct: 0, error: '', checkedAt: 0};
+const MOCK_RELEASE = {latest: '0.2.0', date: '2026-12-05', size: 1985000,
+  notes: 'Example release notes (PC mock).\n- Firmware updates from the release page\n- Smaller fixes'};
+function updCheck() {
+  U.state = 'checking';
+  setTimeout(() => Object.assign(U, MOCK_RELEASE, {state: 'idle', checked: true, available: !U.installed, error: '', checkedAt: Date.now()}), 1500);
+}
+function updInstall() {
+  U.state = 'downloading'; U.pct = 0;
+  const t = setInterval(() => {
+    U.pct = Math.min(100, U.pct + 6);
+    if (U.pct < 100) return;
+    clearInterval(t); U.state = 'restarting';
+    setTimeout(() => Object.assign(U, {state: 'idle', available: false, installed: true}), 4000);
+  }, 500);
+}
+setTimeout(() => { if (S().net.updateCheck !== false) updCheck(); }, 5000);  // like the daily check
 
 // ---- Brew log (same line format as /logs/NNNN.jsonl in the firmware) --------
 const logT = () => Math.round((K.vnow - K.logStart) / 1000);
@@ -684,6 +705,7 @@ function status() {
     clock: Math.round(K.vnow / 1000), time: Math.round(Date.now() / 1000),
     ui: String(fs.statSync(PAGE).mtimeMs), firmware: 'mock build 0 (PC mock)', alerts: {seq: K.alertSeq, ack: K.alertAck}, eventSeq: K.eventSeq, events: K.events, uptime: Math.round(process.uptime()),
     wifi: {connected: true, rssi: -58, apOn: false},
+    update: {state: U.state, available: U.available, latest: U.latest, pct: U.pct},
     _brewRecipe: r,
   };
 }
@@ -739,7 +761,7 @@ function route(req, res, body) {
   let mm;
 
   if (p === '/api/status' && m === 'GET') { const s = status(); delete s._brewRecipe; return send(res, 200, s); }
-  if (p === '/api/info' && m === 'GET') return send(res, 200, {version: 'mock', build: 0, git: 'PC mock', sourcesTime: '', firmware: 'mock build 0 (PC mock)',
+  if (p === '/api/info' && m === 'GET') return send(res, 200, {version: 'mock', build: 0, release: false, git: 'PC mock', sourcesTime: '', firmware: 'mock build 0 (PC mock)',
     heapFree: 180000, psramFree: 8000000, fsUsed: Buffer.byteLength(JSON.stringify(db)), fsTotal: 3538944,
     uptime: Math.round(process.uptime()), sketchFree: 6500000});
   if (p === '/api/brew/recipe' && m === 'GET') return send(res, 200, K.recipe || activeRecipe());
@@ -828,6 +850,20 @@ function route(req, res, body) {
     networks: [{ssid: S().net.ssid, rssi: -58, open: false}, {ssid: 'Neighbour', rssi: -81, open: false}, {ssid: 'Cafe', rssi: -88, open: true}]});
   if (p === '/api/wifi' && m === 'POST') { const b = json(); S().net.ssid = b.ssid || S().net.ssid; save(); return ok(res); }
   if ((p === '/api/wifi/scan' || p === '/api/wifi/forget' || p === '/api/reboot') && m === 'POST') return ok(res);
+  if (p === '/api/update' && m === 'GET') return send(res, 200, {enabled: true, autoCheck: S().net.updateCheck !== false, state: U.state,
+    installed: 'mock', firmware: 'mock build 0 (PC mock)', release: false, checked: U.checked,
+    checkedAgoS: U.checkedAt ? Math.round((Date.now() - U.checkedAt) / 1000) : 0, available: U.available, latest: U.latest,
+    date: U.date, notes: U.notes, size: U.size, pct: U.pct, error: U.error});
+  if (p === '/api/update/check' && m === 'POST') {
+    if (U.state !== 'idle') return fail(res, 409, 'an update is already running');
+    updCheck(); return ok(res);
+  }
+  if (p === '/api/update/install' && m === 'POST') {
+    if (U.state !== 'idle') return fail(res, 409, 'an update is already running');
+    if (!U.available) return fail(res, 409, 'no newer release found (check first)');
+    if (K.mode !== 'idle') return fail(res, 409, 'stop the running mode first');
+    updInstall(); return ok(res);
+  }
   if (p === '/api/ota' && m === 'POST') {
     if (K.mode !== 'idle') return fail(res, 400, 'stop the running mode first');
     return ok(res);  // the mock only accepts the upload
