@@ -62,11 +62,20 @@ Updates are refused while a mode is running, and no mode can start while a downl
 
 Firmware releases are GitHub releases of this repository, built by `.github/workflows/release.yml`. The repository must be public: controllers download without a login.
 
-**Making a release:**
+**Making a release:** VS Code task **Release: new version** (Terminal > Run Task), or
 
-1. Set `custom_version` in `platformio.ini` to the new version (e.g. `0.2.0`) and commit.
-2. `git tag -a v0.2.0 -m "What changed"` (the tag message becomes the release notes), then `git push origin v0.2.0`.
-3. The workflow checks that the tag equals `custom_version`, builds with `MT_RELEASE=1` and publishes the release with `mashtouch-0.2.0.bin` and `manifest.json`. A tag with a suffix (`v0.3.0-rc1`, with the same `custom_version`) becomes a pre-release, which controllers do not see.
+```
+~/.platformio/penv/Scripts/python.exe tools/release.py [patch|minor|major|X.Y.Z] ["notes"] [--dry-run] [--yes]
+```
+
+`patch` (the default) turns 0.1.1 into 0.1.2, `minor` into 0.2.0, `major` into 1.0.0; `0.3.0-rc1` makes a pre-release. In the notes, `\n` starts a new line. `tools/release.py`:
+
+1. Runs only on a clean `main` that matches `origin/main`, for a version newer than `custom_version` whose tag does not exist yet.
+2. Shows the version and notes and asks before changing anything (`--dry-run` stops here).
+3. Sets `custom_version`, commits "Version X.Y.Z", tags `vX.Y.Z` (the tag message is the release notes) and pushes both together. If the push is refused, the local commit and tag are undone.
+4. Waits for the release build on GitHub and checks that `releases/latest/download/manifest.json` names the new version.
+
+The workflow checks that the tag equals `custom_version`, builds with `MT_RELEASE=1` and publishes the release with `mashtouch-0.2.0.bin` and `manifest.json`. A tag with a suffix (`v0.3.0-rc1`, with the same `custom_version`) becomes a pre-release, which controllers do not see.
 
 **Versions:** a release build is named `0.2.0 (v0.2.0@4f1c2d9)`, a local build `0.2.0 build 75 (main@4f1c2d9+)` (see `tools/version.py`). Only the `X.Y.Z` part is compared: the controller offers a release only when it is newer than its own `custom_version`. So a local build is never offered a release of the same or an older version; after a release, raise `custom_version` when work on the next one starts.
 

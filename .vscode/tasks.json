@@ -62,6 +62,15 @@
             "args": ["${workspaceFolder}/tools/mock/server.js", "--port", "8080", "--speed", "20"],
             "isBackground": true,
             "problemMatcher": []
+        },
+        {
+            "label": "Release: new version",
+            "detail": "Set the version, commit, tag and push; GitHub builds and publishes it (tools/release.py)",
+            "type": "process",
+            "command": "${userHome}/.platformio/penv/Scripts/python.exe",
+            "args": ["${workspaceFolder}/tools/release.py", "${input:releaseVersion}", "${input:releaseNotes}"],
+            "presentation": { "focus": true, "panel": "dedicated", "clear": true },
+            "problemMatcher": []
         }
     ],
     "inputs": [
@@ -74,6 +83,17 @@
                 "ws35",
                 "ws35_ota"
             ]
+        },
+        {
+            "id": "releaseVersion",
+            "type": "promptString",
+            "description": "New version: patch, minor, major, or X.Y.Z (X.Y.Z-rc1 = pre-release)",
+            "default": "patch"
+        },
+        {
+            "id": "releaseNotes",
+            "type": "promptString",
+            "description": "Release notes (\\n starts a new line)"
         }
     ]
 }
